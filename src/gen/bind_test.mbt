@@ -314,3 +314,34 @@ test "the module and the stub agree on every callable name" {
     assert_true(has_bind(bind.text, name))
   }
 }
+
+///|
+test "the stub never promises a call the guest cannot answer" {
+  let pkg = @mbti.parse_result(
+    "package \"acme/ghost\"\n" +
+    "\n" +
+    "pub fn good(x : Int) -> Int\n" +
+    "\n" +
+    "pub fn ghost(x : Int??) -> Int\n",
+  ).unwrap()
+  let world = @map.World::build([pkg])
+  let plan = @gen.Plan::build(world, [pkg], [pkg.name])
+  let stub = @gen.generate_with_plan(
+    Some(world),
+    pkg,
+    Some(plan),
+    @gen.GenOptions::standard(),
+  )
+  let bind = @gen.bind_with(
+    Some(world),
+    pkg,
+    Some(plan),
+    @gen.GenOptions::standard(),
+  )
+  assert_true(has_bind(stub.text, "def good("))
+  assert_true(has_bind(bind.text, "def good("))
+  // `T??` has no wire shape, so the planner refuses it. The stub used to keep
+  // the declaration anyway, leaving a promise with no implementation behind.
+  assert_false(has_bind(stub.text, "def ghost("))
+  assert_false(has_bind(bind.text, "def ghost("))
+}

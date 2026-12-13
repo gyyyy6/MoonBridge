@@ -272,3 +272,50 @@ test "a type key is an identifier, even for a hyphenated alias" {
   assert_eq(@gen.wire_key("@json.Position"), "json_Position")
   assert_eq(@gen.wire_key("@crater-core.Frame"), "crater_core_Frame")
 }
+
+///|
+/// Postfix `T?` is a distinct AST node from an `x? : T` optional parameter.
+fn wire_postfix() -> @mbti.Package {
+  @mbti.parse_result(
+    "package \"acme/postfix\"\n" +
+    "\n" +
+    "pub fn opt(x : Int?) -> Int?\n" +
+    "\n" +
+    "pub fn double_opt(x : Int??) -> Int?\n" +
+    "\n" +
+    "pub fn bad(s : String) -> Result[Int, String]\n",
+  ).unwrap()
+}
+
+///|
+fn postfix_plan() -> @gen.Plan {
+  let pkg = wire_postfix()
+  let world = @map.World::build([pkg])
+  @gen.Plan::build(world, [pkg], [pkg.name])
+}
+
+///|
+test "a postfix T? parameter becomes a maybe on the wire" {
+  let plan = postfix_plan()
+  // Before the fix `wire_in` had no `TypeExpr::Optional` branch: this legal
+  // signature was skipped by the planner while the stub still declared it.
+  assert_true(plan.has("acme/postfix::opt"))
+  let sym = plan.lookup("acme/postfix::opt").unwrap()
+  assert_eq(sym.params, [WMaybe(@gen.WInt)])
+  assert_eq(sym.ret, WMaybe(@gen.WInt))
+}
+
+///|
+test "nested T?? is still refused" {
+  let plan = postfix_plan()
+  assert_false(plan.has("acme/postfix::double_opt"))
+}
+
+///|
+test "a Result over a scalar error is a legal bindable signature" {
+  let plan = postfix_plan()
+  assert_true(plan.has("acme/postfix::bad"))
+  let sym = plan.lookup("acme/postfix::bad").unwrap()
+  assert_eq(sym.params, [@gen.WStr])
+  assert_eq(sym.ret, WRes(@gen.WInt, @gen.WStr))
+}

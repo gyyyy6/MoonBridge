@@ -94,6 +94,21 @@ pub fn generate_with(
 }
 
 ///|
+/// Renders a stub filtered by the symbols the guest can actually answer.
+///
+/// Without a plan every declaration is kept, because there is no guest to
+/// consult. With one, a declaration that the planner refused must not appear:
+/// the type checker would accept a call that has no body behind it.
+pub fn generate_with_plan(
+  world : @map.World?,
+  pkg : @mbti.Package,
+  plan : Plan?,
+  opts : GenOptions,
+) -> Stub {
+  render(world, pkg, plan, opts, Stub)
+}
+
+///|
 /// Renders the callable module for one package.
 ///
 /// Same declarations, same symbols, same annotations as the stub, with bodies
@@ -811,7 +826,7 @@ fn Emitter::render_func(
       // A module only carries what the guest can answer. A declaration the
       // planner left out has no branch behind it, so a body here would fail at
       // the call site instead of at generation time.
-      if self.output == Bind && !self.has_symbol(symbol) {
+      if !self.callable(symbol) {
         self.skipped = self.skipped + 1
         return None
       }
@@ -830,7 +845,7 @@ fn Emitter::render_func(
         None => @map.stub_name(f.name)
       }
       let symbol = self.pkg_name + "::" + f.name
-      if self.output == Bind && !self.has_symbol(symbol) {
+      if !self.callable(symbol) {
         self.skipped = self.skipped + 1
         return None
       }
@@ -1041,6 +1056,18 @@ fn Emitter::has_symbol(self : Emitter, symbol : String) -> Bool {
   match self.plan {
     Some(p) => p.has(symbol)
     None => false
+  }
+}
+
+///|
+/// A declaration may only be emitted when the guest has a body behind it.
+/// With no plan there is no guest to consult, so type-only rendering keeps
+/// everything; with a plan, refused declarations disappear from both outputs
+/// rather than promising a call that cannot be made.
+fn Emitter::callable(self : Emitter, symbol : String) -> Bool {
+  match self.plan {
+    Some(_) => self.has_symbol(symbol)
+    None => true
   }
 }
 

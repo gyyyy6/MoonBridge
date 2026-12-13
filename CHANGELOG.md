@@ -3,6 +3,21 @@
 本项目的开发按阶段推进（S0–S7），每个阶段有独立报告（`docs/`）与可复现命令。
 版本号遵循 mooncakes 发布版本；日期为提交日期。
 
+## [0.1.3] — 2026-12-13
+
+修复验收反馈：生成的 Python 绑定对合法 `Option` / `Result` 签名支持不完整，部分接口留下不可调用的声明。
+
+- `src/gen/symbols.mbt` 的 `wire_in` 补齐 `TypeExpr::Optional`（`T?` 后缀）分支。此前只有具名拼写
+  `Option[T]` 能生成 `WMaybe`，而 `T?` 参数被规划器按 `unmarshalable-param` 跳过；`.pyi` 却照常声明，
+  于是存根承诺了一个没有实现的调用。`T??` 仍按原规则拒绝。
+- 同一文件的 `wire_out` 放宽 `Result[T, E]`：guest 只需要把 `E` 渲染成消息，所以 suberror 和内置标量
+  （`Int` / `String` / `Bool` / `Double` 等）都可用，`Result[Int, String]` 这类签名现在可以绑定。
+  没有 `to_string` 的自定义类型仍拒绝，以免生成编译不过的 guest。
+- 新增 `generate_with_plan`，CLI 生成 `.pyi` 时与 guest 规划一起过滤：被拒的声明不再出现在存根里，
+  `.pyi` 与 `.py` 的可调用集合一致。
+- 回归测试 +4（175/175）；全语料 565 个 stub、`mypy --strict` 561 文件 0 报错；端到端 42 项断言、
+  2 万次压力测试 `live=0` / `dropped=0`。
+
 ## [0.1.2] — 2026-11-28
 
 适配 MoonBit 1.0 release candidate（moon `0.1.20261126` / moonc `1.0.0-rc1`）：

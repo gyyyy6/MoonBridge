@@ -209,7 +209,12 @@ fn run_gen(
   // one silently, so a collision is a hard failure.
   let stems : Map[String, String] = Map([])
   for pkg in pkgs {
-    let stub = @gen.generate_with(Some(world), pkg, @gen.GenOptions::standard())
+    let stub = @gen.generate_with_plan(
+      Some(world),
+      pkg,
+      plan,
+      @gen.GenOptions::standard(),
+    )
     match stems.get(stub.module_name) {
       Some(other) =>
         if other != pkg.name {

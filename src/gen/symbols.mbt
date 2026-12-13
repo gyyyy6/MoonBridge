@@ -436,6 +436,37 @@ fn Builder::resolve_handle(
 }
 
 ///|
+/// Whether a `Result` error type can be rendered as a Python exception message.
+/// The guest writes `error.to_string()`, which is available on every suberror
+/// and on the built-in scalars. A user type without `Show` would fail to
+/// compile, so it stays outside this set rather than producing a broken guest.
+fn Builder::renderable_error(
+  self : Builder,
+  pkg : String,
+  q : @mbti.QName,
+) -> Bool {
+  if self.world.is_suberror(pkg, q) {
+    return true
+  }
+  match q.name {
+    "Int"
+    | "Int32"
+    | "Int64"
+    | "UInt"
+    | "UInt32"
+    | "UInt64"
+    | "Byte"
+    | "Double"
+    | "Float"
+    | "Bool"
+    | "String"
+    | "Char"
+    | "Unit" => true
+    _ => false
+  }
+}
+
+///|
 /// The wire shape of a value coming in, or `None` when it cannot be decoded.
 fn Builder::wire_in(
   self : Builder,
@@ -445,6 +476,16 @@ fn Builder::wire_in(
 ) -> Wire? {
   match ty {
     @mbti.Unit => Some(WUnit)
+    // `T?` is the postfix spelling of `Option[T]`. The stub generator already
+    // maps it to `Optional[T]`; without the matching wire shape here the
+    // planner silently drops the function, leaving a declaration in the `.pyi`
+    // that has no callable body in the `.py`. `T??` has no distinct wire form.
+    @mbti.Optional(inner) =>
+      match self.wire_in(pkg, inner, owner) {
+        Some(WMaybe(_)) => None
+        Some(w) => Some(WMaybe(w))
+        None => None
+      }
     @mbti.Named(q, args) =>
       match q.name {
         // `Int32` is the name `moon info` writes for a 32-bit `Int`, and the
@@ -639,7 +680,11 @@ fn Builder::wire_out(
       if q.name == "Result" && args.length() == 2 {
         match args[1] {
           @mbti.Named(err, err_args) =>
-            if err_args.length() == 0 && self.world.is_suberror(pkg, err) {
+            // The error only has to render to a message, so a suberror or a
+            // built-in scalar is enough. Restricting this to `suberror` used
+            // to drop legal signatures such as `Result[Int, String]` while
+            // the stub still advertised them.
+            if err_args.length() == 0 && self.renderable_error(pkg, err) {
               match self.wire_out(pkg, args[0], owner) {
                 Some(ok) => Some(WRes(ok, WStr))
                 None => None
