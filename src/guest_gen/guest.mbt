@@ -76,7 +76,6 @@ priv struct Tables {
   builtin_UInt64 : @abi.HandleTable[@ref.Ref[@builtin.UInt64]]
   builtin_Char : @abi.HandleTable[@ref.Ref[@builtin.Char]]
   builtin_Bytes : @abi.HandleTable[@ref.Ref[@builtin.Bytes]]
-  builtin_V128 : @abi.HandleTable[@ref.Ref[@builtin.V128]]
   builtin_BytesView : @abi.HandleTable[@ref.Ref[@builtin.BytesView]]
   builtin_Error : @abi.HandleTable[@ref.Ref[@builtin.Error]]
   builtin_ArgsLoc : @abi.HandleTable[@ref.Ref[@builtin.ArgsLoc]]
@@ -105,7 +104,6 @@ let tables : Tables = {
   builtin_UInt64: @abi.HandleTable::new(),
   builtin_Char: @abi.HandleTable::new(),
   builtin_Bytes: @abi.HandleTable::new(),
-  builtin_V128: @abi.HandleTable::new(),
   builtin_BytesView: @abi.HandleTable::new(),
   builtin_Error: @abi.HandleTable::new(),
   builtin_ArgsLoc: @abi.HandleTable::new(),
@@ -601,23 +599,6 @@ fn dec_arr_builtin_Char(v : @abi.Value?) -> Array[@builtin.Char]? {
 }
 
 ///|
-/// A handle from the host, resolved against the table for `@builtin.V128`.
-fn dec_builtin_V128(v : @abi.Value?) -> @builtin.V128? {
-  match v {
-    Some(x) =>
-      match x.as_handle() {
-        Some(id) =>
-          match tables.builtin_V128.get(id) {
-            Some(slot) => Some(slot.val)
-            None => None
-          }
-        None => None
-      }
-    None => None
-  }
-}
-
-///|
 /// A handle from the host, resolved against the table for `@builtin.Bytes`.
 fn dec_builtin_Bytes(v : @abi.Value?) -> @builtin.Bytes? {
   match v {
@@ -1072,7 +1053,6 @@ fn live_total() -> Int32 {
   tables.builtin_UInt64.live_count() +
   tables.builtin_Char.live_count() +
   tables.builtin_Bytes.live_count() +
-  tables.builtin_V128.live_count() +
   tables.builtin_BytesView.live_count() +
   tables.builtin_Error.live_count() +
   tables.builtin_ArgsLoc.live_count() +
@@ -1104,18 +1084,17 @@ fn release_tag(tag : Int32, id : Int32) -> Bool {
     11 => tables.builtin_UInt64.release(id)
     12 => tables.builtin_Char.release(id)
     13 => tables.builtin_Bytes.release(id)
-    14 => tables.builtin_V128.release(id)
-    15 => tables.builtin_BytesView.release(id)
-    16 => tables.builtin_Error.release(id)
-    17 => tables.builtin_ArgsLoc.release(id)
-    18 => tables.builtin_Hasher.release(id)
-    19 => tables.builtin_SourceLoc.release(id)
-    20 => tables.builtin_StringBuilder.release(id)
-    21 => tables.builtin_StringView.release(id)
-    22 => tables.lexbuf_BytesScanner.release(id)
-    23 => tables.lexbuf_Lexbuf.release(id)
-    24 => tables.lexbuf_StringScanner.release(id)
-    25 => tables.callbacks_Cursor.release(id)
+    14 => tables.builtin_BytesView.release(id)
+    15 => tables.builtin_Error.release(id)
+    16 => tables.builtin_ArgsLoc.release(id)
+    17 => tables.builtin_Hasher.release(id)
+    18 => tables.builtin_SourceLoc.release(id)
+    19 => tables.builtin_StringBuilder.release(id)
+    20 => tables.builtin_StringView.release(id)
+    21 => tables.lexbuf_BytesScanner.release(id)
+    22 => tables.lexbuf_Lexbuf.release(id)
+    23 => tables.lexbuf_StringScanner.release(id)
+    24 => tables.callbacks_Cursor.release(id)
     _ => false
   }
 }
@@ -2829,6 +2808,46 @@ fn dispatch(symbol : String, payload : Bytes) -> @abi.Status {
         error => @abi.Failed(error.to_string())
       }
     }
+    "moonbitlang/core/builtin::Int64::shl" => {
+      let a0 = match dec_builtin_Int64(arg(argv, 0)) {
+        Some(v) => v
+        None =>
+          return @abi.Failed(
+            "moonbitlang/core/builtin::Int64::shl: bad argument 1",
+          )
+      }
+      let a1 = match dec_int(arg(argv, 1)) {
+        Some(v) => v
+        None =>
+          return @abi.Failed(
+            "moonbitlang/core/builtin::Int64::shl: bad argument 2",
+          )
+      }
+      let value = @builtin.Int64::shl(a0, a1)
+      @abi.Ok(enc_builtin_Int64(Some(value))) catch {
+        error => @abi.Failed(error.to_string())
+      }
+    }
+    "moonbitlang/core/builtin::Int64::shr" => {
+      let a0 = match dec_builtin_Int64(arg(argv, 0)) {
+        Some(v) => v
+        None =>
+          return @abi.Failed(
+            "moonbitlang/core/builtin::Int64::shr: bad argument 1",
+          )
+      }
+      let a1 = match dec_int(arg(argv, 1)) {
+        Some(v) => v
+        None =>
+          return @abi.Failed(
+            "moonbitlang/core/builtin::Int64::shr: bad argument 2",
+          )
+      }
+      let value = @builtin.Int64::shr(a0, a1)
+      @abi.Ok(enc_builtin_Int64(Some(value))) catch {
+        error => @abi.Failed(error.to_string())
+      }
+    }
     "moonbitlang/core/builtin::Int64::sub" => {
       let a0 = match dec_builtin_Int64(arg(argv, 0)) {
         Some(v) => v
@@ -3661,6 +3680,46 @@ fn dispatch(symbol : String, payload : Bytes) -> @abi.Status {
       }
       let value = @builtin.UInt64::reinterpret_as_int64(a0)
       @abi.Ok(enc_builtin_Int64(Some(value))) catch {
+        error => @abi.Failed(error.to_string())
+      }
+    }
+    "moonbitlang/core/builtin::UInt64::shl" => {
+      let a0 = match dec_builtin_UInt64(arg(argv, 0)) {
+        Some(v) => v
+        None =>
+          return @abi.Failed(
+            "moonbitlang/core/builtin::UInt64::shl: bad argument 1",
+          )
+      }
+      let a1 = match dec_int(arg(argv, 1)) {
+        Some(v) => v
+        None =>
+          return @abi.Failed(
+            "moonbitlang/core/builtin::UInt64::shl: bad argument 2",
+          )
+      }
+      let value = @builtin.UInt64::shl(a0, a1)
+      @abi.Ok(enc_builtin_UInt64(Some(value))) catch {
+        error => @abi.Failed(error.to_string())
+      }
+    }
+    "moonbitlang/core/builtin::UInt64::shr" => {
+      let a0 = match dec_builtin_UInt64(arg(argv, 0)) {
+        Some(v) => v
+        None =>
+          return @abi.Failed(
+            "moonbitlang/core/builtin::UInt64::shr: bad argument 1",
+          )
+      }
+      let a1 = match dec_int(arg(argv, 1)) {
+        Some(v) => v
+        None =>
+          return @abi.Failed(
+            "moonbitlang/core/builtin::UInt64::shr: bad argument 2",
+          )
+      }
+      let value = @builtin.UInt64::shr(a0, a1)
+      @abi.Ok(enc_builtin_UInt64(Some(value))) catch {
         error => @abi.Failed(error.to_string())
       }
     }
@@ -5116,35 +5175,6 @@ fn dispatch(symbol : String, payload : Bytes) -> @abi.Status {
         None => @builtin.String::trim_start(a0)
       }
       @abi.Ok(enc_strview(Some(value)))
-    }
-    "moonbitlang/core/builtin::V128::equal" => {
-      let a0 = match dec_builtin_V128(arg(argv, 0)) {
-        Some(v) => v
-        None =>
-          return @abi.Failed(
-            "moonbitlang/core/builtin::V128::equal: bad argument 1",
-          )
-      }
-      let a1 = match dec_builtin_V128(arg(argv, 1)) {
-        Some(v) => v
-        None =>
-          return @abi.Failed(
-            "moonbitlang/core/builtin::V128::equal: bad argument 2",
-          )
-      }
-      let value = @builtin.V128::equal(a0, a1)
-      @abi.Ok(enc_bool(Some(value)))
-    }
-    "moonbitlang/core/builtin::V128::to_string" => {
-      let a0 = match dec_builtin_V128(arg(argv, 0)) {
-        Some(v) => v
-        None =>
-          return @abi.Failed(
-            "moonbitlang/core/builtin::V128::to_string: bad argument 1",
-          )
-      }
-      let value = @builtin.V128::to_string(a0)
-      @abi.Ok(enc_str(Some(value)))
     }
     "moonbitlang/core/builtin::Bytes::add" => {
       let a0 = match dec_builtin_Bytes(arg(argv, 0)) {

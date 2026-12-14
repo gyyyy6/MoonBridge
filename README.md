@@ -34,7 +34,7 @@ python -m venv .venv
 不需要安装任何额外软件、工具链或依赖）：
 
 ```bash
-python -m pip install ./dist/moonbridge-0.1.3-py3-none-any.whl
+python -m pip install ./dist/moonbridge-0.1.4-py3-none-any.whl
 
 python -c "import moonbridge; moonbridge.install(); from moonbridge import moonbitlang__core__json as m; print('valid:', m.valid('[1, 2, 3]'))"
 
@@ -58,14 +58,14 @@ python scripts/wheel_smoke.py
 MoonBridge 以两种形态分发：
 
 - **MoonBit 模块**（已发布到 mooncakes.io）：`moon add gyyyy6/moonbridge`
-  包页：<https://mooncakes.io/docs/gyyyy6/moonbridge> ｜ 版本 `0.1.3` ｜ Apache-2.0。
-- **Python wheel**：`pip install ./dist/moonbridge-0.1.3-py3-none-any.whl`（见上方 Quick Start）。
+  包页：<https://mooncakes.io/docs/gyyyy6/moonbridge> ｜ 版本 `0.1.4` ｜ Apache-2.0。
+- **Python wheel**：`pip install ./dist/moonbridge-0.1.4-py3-none-any.whl`（见上方 Quick Start）。
   预编译的 wheel **随仓库一起提交**，克隆下来即可安装，不需要 MoonBit 工具链；
   想从源码重建用 `bash scripts/e2e.sh`。完整用法见 [用户手册](docs/usage-guide.md)。
 
 发布实测：`moon publish --dry-run` 返回 `202 Accepted`、`moon publish` 返回 `200 OK`；
-`moon search "gyyyy6/moonbridge"` 可见 `gyyyy6/moonbridge@0.1.3`，
-在一个独立的临时模块中执行 `moon add gyyyy6/moonbridge` 已成功解析到 `@0.1.3`。
+`moon search "gyyyy6/moonbridge"` 可见 `gyyyy6/moonbridge@0.1.4`，
+在一个独立的临时模块中执行 `moon add gyyyy6/moonbridge` 已成功解析到 `@0.1.4`。
 
 > 状态：**S0 通过、S1 通过、S2 通过、S3 通过、S4 通过、S5 通过、S6 通过**（2026-11-06）。
 > S0：调用 ABI、内存共享、宿主↔MoonBit 字节流、UTF-8 往返全部跑通，实测见
@@ -81,7 +81,7 @@ MoonBridge 以两种形态分发：
 > S5：`Array` / `Map` / `Option` / `Result` / 回调 / 异常字段全部可跨边界——Python 的 `list`、
 > `dict`、`lambda` 直接传，MoonBit 的 `suberror` 变成 Python 的 `except` 类，
 > 见 [S5 容器与回调](docs/s5-containers-and-callbacks.md)。
-> S6：**打成真正的 wheel**——488 KB，572 个条目，`requires = []` 的自写 PEP 517 后端，
+> S6：**打成真正的 wheel**——487 KB，573 个条目，`requires = []` 的自写 PEP 517 后端，
 > 可复现构建；`pip install` 之后 `import moonbridge; moonbridge.install()` 即可用，
 > 见 [S6 打包](docs/s6-wheel.md)。
 > **批量协议（2026-11-13）**：`mb_call_batch` 一次跨越跑 N 帧，10 万次 `valid()`
@@ -295,7 +295,7 @@ except mjson.ParseError as exc: ...                  # suberror -> except 类
 前五个阶段的产物是"能跑的一堆文件"。S6 的验收只有一句：
 
 ```bash
-pip install ./dist/moonbridge-0.1.3-py3-none-any.whl
+pip install ./dist/moonbridge-0.1.4-py3-none-any.whl
 python -c "import moonbridge; moonbridge.install()"
 ```
 
@@ -305,7 +305,7 @@ setuptools，断网也能构建。wheel 里是可移植的 wasm 与 555 个 `.py
 
 | | S5 | S6 |
 |---|---|---|
-| 分发形态 | `_gen/` 一个目录 | **`moonbridge-0.1.3-py3-none-any.whl`**（488 KB / 572 条目） |
+| 分发形态 | `_gen/` 一个目录 | **`moonbridge-0.1.4-py3-none-any.whl`**（487 KB / 573 条目） |
 | 构建依赖 | — | **0**（标准库） |
 | 构建可复现 | — | 两次构建 sha256 相同，且与 pip 驱动后端的结果相同 |
 | 安装后的初始化 | 传 wasm 路径 | `moonbridge.install()` |
@@ -353,7 +353,7 @@ mjson.valid_many([('{"a": 1}',), ("{oops",), ("[]",)])   # [True, False, True]
 ### 不变量没有被牺牲
 
 - `moon test --deny-warn` **171/171**（wasm + js 双目标）、`moon fmt --check`、
-  `mypy --strict`（561 个生成 stub，0 报错）、`reuse lint` 77/77 全绿。
+  `mypy --strict`（563 个源文件，0 报错）、`reuse lint` 80/80 全绿。
 - 原有 6 个 10 万次用例的句柄与内存曲线逐字节不变：`live=0`、`dropped=0`、
   guest 内存平直（192 / 384 KiB）。
 - 批量路径额外断言：返回句柄的批量调用全部 `close()` 后 `live=0`；**在一批中间插入一个
@@ -395,7 +395,7 @@ python bridge_test.py
 > CLI 目前在 js 后端运行（唯一不依赖 C 工具链的后端），文件读取只有一处
 > `extern "js"`，其余代码与目标无关。
 
-工具链：MoonBit `0.1.20261126`（moonc `1.0.0-rc1`）/ Python 3.13 / wasmtime 50.0.1。
+工具链：MoonBit `0.1.20261207`（moonc `1.0.0-rc2`）/ Python 3.13 / wasmtime 50.0.1。
 
 > **工具链漂移**是这个项目的常态而不是意外：CI 只能装 `latest`（版本化下载地址返回 403），
 > 而生成器的输入是编译器产出的 `.mbti`、输出是调用 core 的代码。所以 core 一升级，红是正常的，
@@ -410,6 +410,14 @@ python bridge_test.py
 > `max_nesting_depth` 加了 `label_migration(..., fill=false)`（无别名）。生成器仍按接口原样
 > 投射可选参数，因此在生成的 `dispatch` 上局部标注 `#warnings("-deprecated")`，其他告警不变。
 > 此后 `moon check / test / fmt --deny-warn` 在 wasm + js 双目标全过。
+
+> **2026-12-14：moonc `1.0.0-rc2` 适配**。rc2 从发布接口里移除了 `V128` 的实验性方法
+> `V128::equal` / `V128::to_string`，而仓库里的 guest 仍按 rc1 接口生成，CI 装 `latest`
+> 后编译时触发 `alert_experimental`，`--deny-warn` 判红。修法是标准三步：刷新 core 语料
+> （144 个接口文件）→ 重新生成 guest（不手改生成物）→ 规划器新增规则，把实验性
+> builtin SIMD 类型的方法按 `experimental-receiver` 跳过，避免它再次出现在接口里时又生成
+> 编译不过的调用。`moon check / test / fmt --deny-warn`、wasm + js 双目标、release 构建
+> 重新全绿，测试 176/176。
 
 ---
 

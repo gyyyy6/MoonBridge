@@ -746,6 +746,22 @@ fn Builder::func_decl(self : Builder, pkg : String, f : @mbti.FuncDecl) -> Unit 
   if has_attr(f.attrs, "deprecated") {
     return self.skip("deprecated")
   }
+  // The compiler marks the builtin SIMD type `V128` as experimental: calling
+  // its methods warns `alert_experimental` ("subject to breaking change without
+  // notice"), which `moon check --deny-warn` turns into an error on moonc
+  // 1.0.0-rc2. rc2 removed `V128::equal` / `V128::to_string` from the published
+  // interface, but a generated guest built against an older dump still called
+  // them; the same will happen whenever such a method reappears. The type also
+  // has no constructor, so a Python caller could hold one but never produce
+  // one. Skip its methods and let the stub follow the plan.
+  match f.receiver {
+    Some(r) =>
+      if r.name == "V128" &&
+        self.world.home_of(pkg, r) == Some(@map.builtin_pkg) {
+        return self.skip("experimental-receiver")
+      }
+    None => ()
+  }
   let mut owner : TyRef? = None
   let mut owner_raw = ""
   let mut owner_pkg = pkg

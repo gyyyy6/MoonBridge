@@ -3,6 +3,22 @@
 本项目的开发按阶段推进（S0–S7），每个阶段有独立报告（`docs/`）与可复现命令。
 版本号遵循 mooncakes 发布版本；日期为提交日期。
 
+## [0.1.4] — 2026-12-14
+
+修复 CI：MoonBit job 在 moonc `1.0.0-rc2` 下 `moon check --deny-warn` 失败。
+
+- 根因：rc2（moon `0.1.20261207`）从 `moonbitlang/core/builtin` 的发布接口中移除了实验性
+  SIMD 方法 `V128::equal` / `V128::to_string`。仓库里的 guest 仍按 rc1 接口生成，CI 装 `latest`
+  编译时对这两处调用报 `alert_experimental`，`--deny-warn` 直接判错（2 个 error，11 秒失败）。
+- 用 rc2 core 语料（144 个接口文件 / 4,464 条声明）重新生成 `src/guest_gen/guest.mbt`，
+  不手改生成物；全语料 566 文件 / 19,283 条声明解析 100%。
+- `src/gen/symbols.mbt` 新增规划规则：实验性 builtin SIMD 类型（`V128`）上的方法按
+  `experimental-receiver` 跳过，`.pyi` 随同一份计划过滤。这样即使该方法将来重新出现在接口里，
+  也不会再生成一个 `--deny-warn` 编译不过的调用；回归测试 +1。
+- 验证：`check / test / fmt --deny-warn`、wasm + js 双目标、`moon build --target wasm --release`
+  全过；测试 **176/176**；`mypy --strict` 563 个源文件 0 报错；端到端 42 项断言全过，
+  2 万次 × 6 类用例 `live=0` / `dropped=0`，批量 6.19×。
+
 ## [0.1.3] — 2026-12-13
 
 修复验收反馈：生成的 Python 绑定对合法 `Option` / `Result` 签名支持不完整，部分接口留下不可调用的声明。

@@ -319,3 +319,33 @@ test "a Result over a scalar error is a legal bindable signature" {
   assert_eq(sym.params, [@gen.WStr])
   assert_eq(sym.ret, WRes(@gen.WInt, @gen.WStr))
 }
+
+///|
+/// A builtin package whose SIMD type is experimental in the compiler. Its
+/// methods are declared in `.mbti` like any other, without a marker.
+fn wire_experimental() -> @mbti.Package {
+  @mbti.parse_result(
+    "package \"moonbitlang/core/builtin\"\n" +
+    "\n" +
+    "pub type V128\n" +
+    "\n" +
+    "pub fn V128::equal(V128, V128) -> Bool\n" +
+    "\n" +
+    "pub fn V128::to_string(V128) -> String\n" +
+    "\n" +
+    "pub fn keep(x : Int) -> Int\n",
+  ).unwrap()
+}
+
+///|
+test "methods on the experimental builtin SIMD type are not bound" {
+  let pkg = wire_experimental()
+  let world = @map.World::build([pkg])
+  let plan = @gen.Plan::build(world, [pkg], ["moonbitlang/core/builtin"])
+  assert_true(plan.has("moonbitlang/core/builtin::keep"))
+  // moonc 1.0.0-rc2 warns `alert_experimental` on these calls and
+  // `--deny-warn` rejects the generated guest. The type also has no
+  // constructor, so a Python caller could never produce one to call.
+  assert_false(plan.has("moonbitlang/core/builtin::V128::equal"))
+  assert_false(plan.has("moonbitlang/core/builtin::V128::to_string"))
+}
