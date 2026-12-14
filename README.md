@@ -34,7 +34,7 @@ python -m venv .venv
 不需要安装任何额外软件、工具链或依赖）：
 
 ```bash
-python -m pip install ./dist/moonbridge-0.1.4-py3-none-any.whl
+python -m pip install ./dist/moonbridge-0.1.5-py3-none-any.whl
 
 python -c "import moonbridge; moonbridge.install(); from moonbridge import moonbitlang__core__json as m; print('valid:', m.valid('[1, 2, 3]'))"
 
@@ -58,14 +58,14 @@ python scripts/wheel_smoke.py
 MoonBridge 以两种形态分发：
 
 - **MoonBit 模块**（已发布到 mooncakes.io）：`moon add gyyyy6/moonbridge`
-  包页：<https://mooncakes.io/docs/gyyyy6/moonbridge> ｜ 版本 `0.1.4` ｜ Apache-2.0。
-- **Python wheel**：`pip install ./dist/moonbridge-0.1.4-py3-none-any.whl`（见上方 Quick Start）。
+  包页：<https://mooncakes.io/docs/gyyyy6/moonbridge> ｜ 版本 `0.1.5` ｜ Apache-2.0。
+- **Python wheel**：`pip install ./dist/moonbridge-0.1.5-py3-none-any.whl`（见上方 Quick Start）。
   预编译的 wheel **随仓库一起提交**，克隆下来即可安装，不需要 MoonBit 工具链；
   想从源码重建用 `bash scripts/e2e.sh`。完整用法见 [用户手册](docs/usage-guide.md)。
 
 发布实测：`moon publish --dry-run` 返回 `202 Accepted`、`moon publish` 返回 `200 OK`；
-`moon search "gyyyy6/moonbridge"` 可见 `gyyyy6/moonbridge@0.1.4`，
-在一个独立的临时模块中执行 `moon add gyyyy6/moonbridge` 已成功解析到 `@0.1.4`。
+`moon search "gyyyy6/moonbridge"` 可见 `gyyyy6/moonbridge@0.1.5`，
+在一个独立的临时模块中执行 `moon add gyyyy6/moonbridge` 已成功解析到 `@0.1.5`。
 
 > 状态：**S0 通过、S1 通过、S2 通过、S3 通过、S4 通过、S5 通过、S6 通过**（2026-11-06）。
 > S0：调用 ABI、内存共享、宿主↔MoonBit 字节流、UTF-8 往返全部跑通，实测见
@@ -295,21 +295,21 @@ except mjson.ParseError as exc: ...                  # suberror -> except 类
 前五个阶段的产物是"能跑的一堆文件"。S6 的验收只有一句：
 
 ```bash
-pip install ./dist/moonbridge-0.1.4-py3-none-any.whl
+pip install ./dist/moonbridge-0.1.5-py3-none-any.whl
 python -c "import moonbridge; moonbridge.install()"
 ```
 
 构建系统是自己写的 219 行 PEP 517 后端（`pack/moonbridge_build.py`），`requires = []`——用户不必为了装这个包先装
-setuptools，断网也能构建。wheel 里是可移植的 wasm 与 555 个 `.pyi`，`Tag: py3-none-any`
+setuptools，断网也能构建。wheel 里是可移植的 wasm 与 559 个 `.pyi`，`Tag: py3-none-any`
 由 `Requires-Dist: wasmtime>=20` 兜住平台差异。
 
 | | S5 | S6 |
 |---|---|---|
-| 分发形态 | `_gen/` 一个目录 | **`moonbridge-0.1.4-py3-none-any.whl`**（487 KB / 573 条目） |
+| 分发形态 | `_gen/` 一个目录 | **`moonbridge-0.1.5-py3-none-any.whl`**（511 KB / 577 条目） |
 | 构建依赖 | — | **0**（标准库） |
 | 构建可复现 | — | 两次构建 sha256 相同，且与 pip 驱动后端的结果相同 |
 | 安装后的初始化 | 传 wasm 路径 | `moonbridge.install()` |
-| 安装后功能断言 | — | 14 项全绿，`live=0` |
+| 安装后功能断言 | — | 19 项全绿，`live=0` |
 
 打包脚本最小心的地方是**从仓库外跑冒烟测试**：在仓库根目录 `import moonbridge` 会找到
 `_gen/`，wheel 少一个文件也照样"通过"。细节见 [S6 打包](docs/s6-wheel.md)。
@@ -353,7 +353,7 @@ mjson.valid_many([('{"a": 1}',), ("{oops",), ("[]",)])   # [True, False, True]
 ### 不变量没有被牺牲
 
 - `moon test --deny-warn` **171/171**（wasm + js 双目标）、`moon fmt --check`、
-  `mypy --strict`（563 个源文件，0 报错）、`reuse lint` 80/80 全绿。
+  `mypy --strict`（563 个源文件，0 报错）、`reuse lint` 84/84 全绿。
 - 原有 6 个 10 万次用例的句柄与内存曲线逐字节不变：`live=0`、`dropped=0`、
   guest 内存平直（192 / 384 KiB）。
 - 批量路径额外断言：返回句柄的批量调用全部 `close()` 后 `live=0`；**在一批中间插入一个
@@ -455,4 +455,30 @@ MoonBridge 不重新实现任何已有能力：JSON、CSV、正则、压缩等�
 
 ## 许可证
 
-Apache-2.0，见 [LICENSE](LICENSE)。
+本项目以 **Apache-2.0** 发布，全文见 [LICENSE](LICENSE)；逐文件版权与许可声明在
+[REUSE.toml](REUSE.toml)，`reuse lint` 通过。
+
+### wheel 里的再分发归属
+
+`moonbridge/_guest.wasm` 是 `src/guest_gen/guest.mbt` 经
+`moon build --target wasm --release` 编译出来的 WebAssembly，编译器会把 guest 调用的
+**MoonBit 标准库**（`moonbitlang/core` 的 `json` / `builtin` / `lexbuf`）一起链进二进制。
+因此每个 wheel 都在以目标码形式再分发 Apache-2.0 代码，而不只是分发本项目自己的源码。
+Apache-2.0 第 4 条要求接收者拿到许可证副本，`moonbitlang/core` 的 `NOTICE` 还包含
+fdlibm / V8 / Go / musl / FreeBSD / Arm / Rich Felker / Orson Peters 等第三方条款，
+要求在二进制再分发中保留声明。
+
+所以每个 wheel 的 `moonbridge-<version>.dist-info/licenses/` 下都带四个文件：
+
+| 文件 | 内容 |
+| --- | --- |
+| `LICENSE` | 本项目 Apache-2.0 全文 |
+| `NOTICE` | 本项目声明 + 上游组件清单（模块、版本、来源、许可） |
+| `THIRD-PARTY-moonbitlang-core-LICENSE.txt` | 上游 `moonbitlang/core` 的 Apache-2.0 全文 |
+| `THIRD-PARTY-moonbitlang-core-NOTICE.txt` | 上游 `NOTICE` 逐字副本（含第三方条款） |
+
+上游原件存放在 [`third_party/moonbitlang-core/`](third_party/moonbitlang-core/)
+（版本 `1.0.0-rc2+ca74ebe6d`，取自构建 guest 的同一条工具链），由
+`scripts/wheel.sh` 复制进 wheel；`scripts/check_wheel_licenses.py` 在打包后与 CI 中
+校验这四个文件存在、非空、且 `METADATA` 声明了 `License: Apache-2.0`。
+`wasmtime` 是运行时依赖（Apache-2.0 WITH LLVM-exception），由 `pip` 单独安装，不在 wheel 内。

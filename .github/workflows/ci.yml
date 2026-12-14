@@ -78,6 +78,14 @@ jobs:
       - name: Check licensing metadata
         run: reuse lint
 
+      # The committed wheel is the artifact a user installs, and its
+      # `_guest.wasm` embeds moonbitlang/core. Source-tree compliance does not
+      # cover that: the Apache text and the upstream NOTICE have to be inside
+      # the wheel, under `.dist-info/licenses/`. Fails on a missing, truncated
+      # or placeholder file, and on METADATA not declaring Apache-2.0.
+      - name: Wheel ships licenses and notices
+        run: python scripts/check_wheel_licenses.py
+
   corpus:
     name: Corpus (real .mbti files parse)
     runs-on: ubuntu-latest

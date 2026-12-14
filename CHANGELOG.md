@@ -3,6 +3,30 @@
 本项目的开发按阶段推进（S0–S7），每个阶段有独立报告（`docs/`）与可复现命令。
 版本号遵循 mooncakes 发布版本；日期为提交日期。
 
+## [0.1.5] — 2026-12-14
+
+修复黑客松报名初审驳回的再分发合规问题：wheel 内含 MoonBit 标准库编译产物，
+但包内没有许可证副本，仓库也没有上游归属声明。
+
+- 驳回原文：“`moonbridge/guest.wasm` 包含标准库实现，但包内没有许可证副本，提交中也没有
+  上传 NOTICE 的适用归属声明。根目录自身项目许可证不能替代缺失的上游归属。”
+- 事实确认：`moonbridge/_guest.wasm` 由 `moon build --target wasm --release` 从
+  `src/guest_gen/guest.mbt` 产出，编译器把 `moonbitlang/core` 的 `json` / `builtin` /
+  `lexbuf` 链入二进制，属于 Apache-2.0 目标码再分发；上游 `NOTICE` 还含
+  fdlibm / V8 / Go / musl / FreeBSD / Arm / Rich Felker / Orson Peters 的第三方条款。
+- 新增根 [`NOTICE`](NOTICE)：本项目版权 + 上游组件清单（`moonbitlang/core`
+  `1.0.0-rc2+ca74ebe6d`、来源、许可）+ 再分发方式说明。
+- 新增 `third_party/moonbitlang-core/{LICENSE,NOTICE,README.md}`：上游原件逐字副本
+  （取自构建 guest 的同一条工具链 `$MOON_HOME/lib/core`），`REUSE.toml` 增加
+  `third_party/moonbitlang-core/**` 的 override 标注。
+- 打包后端 `pack/moonbridge_build.py` 新增 `licenses/` 支持，把文本写入
+  `<dist>.dist-info/licenses/`；`METADATA` 增加 `License: Apache-2.0` 与
+  `License :: OSI Approved :: Apache Software License` 分类器。
+- `scripts/wheel.sh` 暂存 4 个许可证文件并在安装前校验；新增
+  `scripts/check_wheel_licenses.py` 作为统一门禁（CI 的 REUSE job 对
+  `dist/` 里提交的 wheel 也跑一次）；`scripts/wheel_smoke.py` 增加 5 项安装后断言。
+- 文档：README 增加“wheel 里的再分发归属”一节，说明四个文件与上游版本。
+
 ## [0.1.4] — 2026-12-14
 
 修复 CI：MoonBit job 在 moonc `1.0.0-rc2` 下 `moon check --deny-warn` 失败。

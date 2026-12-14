@@ -38,3 +38,15 @@ path = ["**", ".*", "**/.*", "**/.*/**"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Zeng Li <https://github.com/gyyyy6>"
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+# Verbatim upstream artifacts, not project work; listed after the aggregate
+# annotation because the last matching table wins. `moonbitlang/core` is
+# Apache-2.0, and its NOTICE also reproduces the terms of code upstream adapts
+# (fdlibm, V8, Go, musl, FreeBSD, Arm, Rich Felker, Orson Peters). Those notices
+# must accompany binary redistributions, which is why `scripts/wheel.sh` copies
+# these files into every wheel instead of restating them.
+path = "third_party/moonbitlang-core/**"
+precedence = "override"
+SPDX-FileCopyrightText = "International Digital Economy Academy <https://www.idea.edu.cn/>"
+SPDX-License-Identifier = "Apache-2.0"

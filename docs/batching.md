@@ -121,7 +121,7 @@ MoonBit 生成的代码，而在跨越次数。
 | `reuse lint` | 77/77，REUSE 3.3 合规 |
 | `bash scripts/e2e.sh`（10 万次 × 6 用例） | `live=0`、`dropped=0`、guest 内存曲线平直（192 / 384 KiB 不变） |
 | 批量新增断言 | 加速 > 1×、跨越数下降、类型化异常仍抛、`live=0`、`dropped=0` |
-| wheel 冒烟（从仓库外） | `valid_many` / `run_batch` / 「64 次调用 1 次跨越」全绿，14 项检查通过 |
+| wheel 冒烟（从仓库外） | `valid_many` / `run_batch` / 「64 次调用 1 次跨越」全绿，19 项检查通过 |
 
 `bash scripts/e2e.sh` 最后重建的 wheel 为 **621,600 字节 / 567 条目**（553 个 `.pyi`，
 内含 368,859 字节的新 guest wasm），`pip install` 后即可用批量 API。

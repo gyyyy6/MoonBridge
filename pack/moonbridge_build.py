@@ -58,6 +58,16 @@ def _metadata(config: dict[str, Any]) -> str:
         f"Version: {config['version']}",
         f"Summary: {config.get('summary', config['name'])}",
         "Requires-Python: >=3.9",
+        # The guest binary embeds the MoonBit standard library, so the wheel
+        # redistributes Apache-2.0 object code. The license expression and the
+        # classifier are the machine-readable half; the texts themselves ship
+        # in `.dist-info/licenses/` (see `_license_files`). Metadata stays at
+        # 2.1 on purpose: `License-Expression`/`License-File` are 2.4 fields and
+        # an older pip refuses a metadata version it does not know.
+        "License: Apache-2.0",
+        "Classifier: License :: OSI Approved :: Apache Software License",
+        "Classifier: Programming Language :: Python :: 3",
+        "Classifier: Programming Language :: MoonBit",
     ]
     for extra in config.get("requires", []):
         lines.append(f"Requires-Dist: {extra}")
@@ -94,6 +104,23 @@ def _package_files(project: Path, package: str) -> Iterator[tuple[str, bytes]]:
         if "__pycache__" in path.parts:
             continue
         yield f"{package}/{path.relative_to(root).as_posix()}", path.read_bytes()
+
+
+def _license_files(project: Path) -> Iterator[tuple[str, bytes]]:
+    """License texts staged under `licenses/`, as `(relative name, content)`.
+
+    A wheel that contains compiled upstream code has to carry the upstream
+    license and notice, so this is not optional metadata: `scripts/wheel.sh`
+    stages `LICENSE`, `NOTICE` and the `third_party/` copies here, and the
+    wheel smoke test fails when any of them is missing. The files land in
+    `.dist-info/licenses/`, where pip keeps them next to `METADATA`.
+    """
+    root = project / "licenses"
+    if not root.is_dir():
+        return
+    for path in sorted(root.rglob("*")):
+        if path.is_file():
+            yield path.relative_to(root).as_posix(), path.read_bytes()
 
 
 def _add(archive: zipfile.ZipFile, arcname: str, data: bytes, epoch: int) -> None:
@@ -134,6 +161,8 @@ def build_wheel(
     entries: list[tuple[str, bytes]] = list(
         _package_files(project, config["package"])
     )
+    for name, data in _license_files(project):
+        entries.append((f"{dist_info}/licenses/{name}", data))
     entries.append((f"{dist_info}/METADATA", _metadata(config).encode("utf-8")))
     entries.append((f"{dist_info}/WHEEL", _wheel_metadata().encode("utf-8")))
     # `top_level.txt` is not required, but tools read it to answer "where did
@@ -178,6 +207,9 @@ def build_sdist(
     members.extend(
         (f"{config['package']}/{name.split('/', 1)[1]}", data)
         for name, data in _package_files(project, config["package"])
+    )
+    members.extend(
+        (f"licenses/{name}", data) for name, data in _license_files(project)
     )
 
     with tarfile.open(target / filename, "w:gz") as archive:

@@ -1,0 +1,54 @@
+MoonBridge
+Copyright 2026 Zeng Li <https://github.com/gyyyy6>
+
+This product is licensed under the Apache License, Version 2.0. The full text is
+in LICENSE, and every wheel built from this repository ships a copy at
+moonbridge-<version>.dist-info/licenses/LICENSE.
+
+---------------------------------------------------------------------------
+Upstream component included in binary form: MoonBit Core standard library
+---------------------------------------------------------------------------
+
+  Module:    moonbitlang/core
+  Version:   1.0.0-rc2+ca74ebe6d
+  Source:    https://github.com/moonbitlang/core
+  License:   Apache License 2.0 (LICENSES/Apache-2.0.txt)
+  Copyright: International Digital Economy Academy (https://www.idea.edu.cn/)
+  Notice:    third_party/moonbitlang-core/NOTICE
+
+This product includes software developed at the International Digital Economy
+Academy. `src/guest_gen/guest.mbt` is compiled with
+`moon build --target wasm --release`, and the resulting WebAssembly module
+`moonbridge/_guest.wasm` contains compiled code of the standard library packages
+the guest calls (`moonbitlang/core`'s `json`, `builtin` and `lexbuf`). The
+standard library is therefore redistributed here in object form, inside a
+wheel, and its license text plus this NOTICE travel with it: every wheel
+contains
+
+  moonbridge-<version>.dist-info/licenses/LICENSE
+  moonbridge-<version>.dist-info/licenses/NOTICE
+  moonbridge-<version>.dist-info/licenses/THIRD-PARTY-moonbitlang-core-LICENSE.txt
+  moonbridge-<version>.dist-info/licenses/THIRD-PARTY-moonbitlang-core-NOTICE.txt
+
+The last file is a verbatim copy of the upstream NOTICE. It is required because
+`moonbitlang/core` adapts code from fdlibm, V8, Go, musl, FreeBSD, Arm and
+Rich Felker (MIT / BSD / Sun / Zlib terms), whose notices must be reproduced in
+binary redistributions. Do not remove it.
+
+---------------------------------------------------------------------------
+Runtime dependency, not bundled: wasmtime
+---------------------------------------------------------------------------
+
+The wheel loads the guest through the `wasmtime` Python package, which pip
+installs separately (`wasmtime>=20`) and which is licensed
+Apache-2.0 WITH LLVM-exception. No wasmtime code is present in this wheel.
+
+---------------------------------------------------------------------------
+Generated Python sources
+---------------------------------------------------------------------------
+
+The `.pyi` stubs and `.py` modules under `moonbridge/` are produced by this
+project's own generator from public MoonBit interface files. They are project
+output, not copied upstream source; interface dumps used for testing are
+downloaded at build time and are not redistributed. See REUSE.toml for the
+provenance of every path.

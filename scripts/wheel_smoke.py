@@ -40,6 +40,45 @@ def main() -> int:
 
     host, runtime = moonbridge.install()
 
+    # The guest binary embeds the MoonBit standard library, so this wheel is a
+    # binary redistribution of Apache-2.0 code. The texts have to survive
+    # installation, not just exist in the source tree.
+    #
+    # `locate_file` resolves against site-packages, not against the `.dist-info`
+    # directory, so paths come from `dist.files` (`...dist-info/licenses/...`)
+    # rather than being guessed.
+    import importlib.metadata as metadata
+
+    dist = metadata.distribution("moonbridge")
+    installed = {
+        str(entry): dist.locate_file(entry) for entry in (dist.files or [])
+    }
+
+    def find(suffix: str) -> Path | None:
+        matches = [path for name, path in installed.items() if name.endswith(suffix)]
+        return matches[0] if matches else None
+
+    license_files = (
+        "licenses/LICENSE",
+        "licenses/NOTICE",
+        "licenses/THIRD-PARTY-moonbitlang-core-LICENSE.txt",
+        "licenses/THIRD-PARTY-moonbitlang-core-NOTICE.txt",
+    )
+    for name in license_files:
+        located = find("/" + name)
+        check(
+            f"license file {name}",
+            located is not None and located.is_file() and located.stat().st_size > 0,
+            True,
+        )
+    notice = find("/licenses/THIRD-PARTY-moonbitlang-core-NOTICE.txt")
+    if notice is not None and notice.is_file():
+        check(
+            "upstream notice names IDEA",
+            "International Digital Economy Academy" in notice.read_text(encoding="utf-8"),
+            True,
+        )
+
     from moonbridge import moonbitlang__core__json as mjson
     from moonbridge import gyyyy6__moonbridge__callbacks as mcb
 

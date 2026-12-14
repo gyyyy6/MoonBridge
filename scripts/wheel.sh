@@ -66,6 +66,18 @@ cp -r "$OUT/moonbridge" "$STAGE/moonbridge"
 # nothing but `__file__`.
 cp "$WASM" "$STAGE/moonbridge/_guest.wasm"
 cp pack/moonbridge_build.py "$STAGE/"
+# The guest binary embeds moonbitlang/core, so the wheel redistributes
+# Apache-2.0 object code. Stage the texts the backend copies into
+# `.dist-info/licenses/`: our LICENSE and NOTICE, plus the verbatim upstream
+# pair under `third_party/`. Renamed on the way in so their origin is obvious
+# when someone unzips the wheel.
+mkdir -p "$STAGE/licenses"
+cp LICENSE "$STAGE/licenses/LICENSE"
+cp NOTICE "$STAGE/licenses/NOTICE"
+cp third_party/moonbitlang-core/LICENSE \
+  "$STAGE/licenses/THIRD-PARTY-moonbitlang-core-LICENSE.txt"
+cp third_party/moonbitlang-core/NOTICE \
+  "$STAGE/licenses/THIRD-PARTY-moonbitlang-core-NOTICE.txt"
 # The version is patched rather than copied, so the staged `pyproject.toml`
 # cannot disagree with `moon.mod` — the backend reads the JSON, but a human
 # reading the project file should not be told a different number.
@@ -92,6 +104,13 @@ rm -rf "$DIST"/*.whl
   sed 's/^/  /'
 WHEEL=$(ls "$DIST"/*.whl | head -1)
 echo "built $(basename "$WHEEL") ($(wc -c < "$WHEEL") bytes)"
+
+# Compliance gate before install: a wheel that ships compiled moonbitlang/core
+# without the upstream license text and NOTICE is not a valid redistribution.
+# Checked here rather than only after install so a broken artifact never reaches
+# the smoke step or the repository. CI runs the same script on the committed
+# wheel in `dist/`.
+"$PYTHON" "$ROOT/scripts/check_wheel_licenses.py" "$WHEEL"
 
 echo
 echo "== installing it =="
