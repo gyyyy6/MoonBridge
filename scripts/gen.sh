@@ -29,10 +29,10 @@ to_native() {
   fi
 }
 
-if command -v python3 >/dev/null 2>&1; then
-  PYTHON=python3
-else
+if python -c 'import pip' >/dev/null 2>&1; then
   PYTHON=python
+else
+  PYTHON=python3
 fi
 
 cd "$ROOT"

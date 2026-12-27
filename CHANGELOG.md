@@ -3,6 +3,16 @@
 本项目的开发按阶段推进（S0–S7），每个阶段有独立报告（`docs/`）与可复现命令。
 版本号遵循 mooncakes 发布版本；日期为提交日期。
 
+## [0.1.6] — 2026-12-27
+
+- 升级至 moonc `1.0.0-rc3+59b6157b9`，按同版 core 重新生成 guest 和全量 wheel，更新上游 NOTICE。新增 CLI 参数、退出码、写入失败和 guest 生成测试。
+
+- 新增 [单文件构建示例](docs/usage-guide.md#31-从单文件生成-wheel)。独立编译 `examples/mylib.mbt` 并安装自定义 wheel，覆盖加法、字符串、位置参数 `Int?`、批量调用和 `Result[Int, String]` 的成功与失败分支。
+- 修复无句柄表时缺失 `release_pairs`，区分可空位置参数与可省略的标签参数。批量函数签名写入 `.pyi`，绑定计划过滤不可用的构造器和字段。CLI 遇到空清单、缺失接口或写入失败会报告错误。
+- `dist/` 下仅保留 v0.1.6 发行包。v0.1.5 原件见 [旧标签](https://github.com/gyyyy6/MoonBridge/tree/v0.1.5)。重建包和单文件包分别放进 `dist/rebuilt/` 和 `dist/custom/`。构建前核对上游文本，打包后比对四份原件并核对 RECORD 中的哈希和大小。CI 增加随包 wheel 和自定义 wheel 的安装检查。
+- Windows、moonc 1.0.0-rc3、Python 3.13、wasmtime 50.0.1 下，Wasm 与 JS 各 183 项测试通过。591 份接口共 19,550 条声明全部解析成功。加入 callbacks 后有 584 份存根，`mypy --strict` 检查 588 个文件无报错。六组各 10 万次调用结束时 `live=0`、`dropped=0`。
+- 两次全量重建得到相同的 wheel。SHA-256 为 `ef2cc5f66e7888ef5769855b01b7c15849631711e45452fb2bda3b4410319c65`。
+
 ## [0.1.5] — 2026-12-14
 
 修复黑客松报名初审驳回的再分发合规问题：wheel 内含 MoonBit 标准库编译产物，

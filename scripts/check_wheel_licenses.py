@@ -20,63 +20,75 @@ With no arguments, checks every `dist/*.whl`.
 
 from __future__ import annotations
 
+import base64
+import csv
+import hashlib
+import io
 import sys
+from email.parser import BytesHeaderParser
 import zipfile
 from pathlib import Path
 
-#: Paths inside `<name>-<version>.dist-info/`.
-REQUIRED = (
-    "licenses/LICENSE",
-    "licenses/NOTICE",
-    "licenses/THIRD-PARTY-moonbitlang-core-LICENSE.txt",
-    "licenses/THIRD-PARTY-moonbitlang-core-NOTICE.txt",
-)
-
-#: A string only the upstream notice contains; proves the file is the real one
-#: rather than an empty placeholder that satisfies a name check.
-NOTICE_MARKER = "International Digital Economy Academy"
-
-#: Minimum bytes per file. The Apache text is ~11 KiB and the notice ~9 KiB;
-#: anything this small is a stub, not a license.
-MIN_BYTES = 512
+ROOT = Path(__file__).resolve().parents[1]
+CORE = ROOT / "third_party" / "moonbitlang-core"
+REQUIRED = {
+    "licenses/LICENSE": ROOT / "LICENSE",
+    "licenses/NOTICE": ROOT / "NOTICE",
+    "licenses/THIRD-PARTY-moonbitlang-core-LICENSE.txt": CORE / "LICENSE",
+    "licenses/THIRD-PARTY-moonbitlang-core-NOTICE.txt": CORE / "NOTICE",
+}
 
 
 def check(wheel: Path) -> list[str]:
-    problems: list[str] = []
     try:
-        archive = zipfile.ZipFile(wheel)
-    except (OSError, zipfile.BadZipFile) as error:
-        return [f"{wheel}: cannot open: {error}"]
+        with zipfile.ZipFile(wheel) as archive:
+            return _inspect(archive)
+    except (OSError, zipfile.BadZipFile, KeyError, UnicodeError, csv.Error) as error:
+        return [str(error)]
 
+
+def _inspect(archive: zipfile.ZipFile) -> list[str]:
     names = archive.namelist()
-    dist_infos = {name.split("/", 1)[0] for name in names if ".dist-info/" in name}
-    if len(dist_infos) != 1:
-        return [f"{wheel}: expected one .dist-info directory, found {sorted(dist_infos)}"]
-    dist_info = dist_infos.pop()
+    if len(names) != len(set(names)):
+        return ["duplicate archive entries"]
+    roots = {name.split("/", 1)[0] for name in names}
+    infos = [root for root in roots if root.endswith(".dist-info")]
+    if len(infos) != 1:
+        return [f"expected one .dist-info directory, found {infos}"]
+    info = infos[0]
+    headers = BytesHeaderParser().parsebytes(archive.read(f"{info}/METADATA"))
+    problems = []
+    if headers.get_all("License") != ["Apache-2.0"]:
+        problems.append("METADATA must declare License: Apache-2.0")
 
-    for relative in REQUIRED:
-        member = f"{dist_info}/{relative}"
-        if member not in names:
-            problems.append(f"{wheel}: missing {member}")
+    record = archive.read(f"{info}/RECORD").decode("utf-8")
+    listed = set()
+    for row in csv.reader(io.StringIO(record), strict=True):
+        if len(row) != 3:
+            problems.append("invalid RECORD row")
+            continue
+        member, digest, size = row
+        if member in listed:
+            problems.append(f"duplicate RECORD row for {member}")
+        listed.add(member)
+        if member == f"{info}/RECORD":
+            if digest or size:
+                problems.append("RECORD must leave its own hash and size empty")
             continue
         data = archive.read(member)
-        if len(data) < MIN_BYTES:
-            problems.append(f"{wheel}: {member} is {len(data)} bytes, too short")
-
-    notice = f"{dist_info}/licenses/THIRD-PARTY-moonbitlang-core-NOTICE.txt"
-    if notice in names and NOTICE_MARKER not in archive.read(notice).decode(
-        "utf-8", "replace"
-    ):
-        problems.append(f"{wheel}: {notice} does not look like the upstream notice")
-
-    metadata = f"{dist_info}/METADATA"
-    if metadata in names:
-        text = archive.read(metadata).decode("utf-8", "replace")
-        if "License: Apache-2.0" not in text:
-            problems.append(f"{wheel}: METADATA does not declare Apache-2.0")
-    else:
-        problems.append(f"{wheel}: missing {metadata}")
-
+        sha = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=")
+        if digest != "sha256=" + sha.decode("ascii") or size != str(len(data)):
+            problems.append(f"RECORD hash or size mismatch for {member}")
+    for missing in sorted(set(names) - listed):
+        problems.append(f"RECORD omits {missing}")
+    for relative, source in REQUIRED.items():
+        member = f"{info}/{relative}"
+        if member not in names:
+            problems.append(f"missing {member}")
+            continue
+        expected = source.read_bytes()
+        if not expected.strip() or archive.read(member) != expected:
+            problems.append(f"{member} differs from {source.relative_to(ROOT)} or is empty")
     return problems
 
 
@@ -84,9 +96,9 @@ def main() -> int:
     arguments = sys.argv[1:]
     wheels = [Path(argument) for argument in arguments]
     if not wheels:
-        wheels = sorted(Path("dist").glob("*.whl"))
+        wheels = sorted((ROOT / "dist").glob("*.whl"))
     if not wheels:
-        print("no wheel found; build one with scripts/wheel.sh", file=sys.stderr)
+        print("no wheel found; pass the path to a built wheel", file=sys.stderr)
         return 2
 
     failures = 0
@@ -95,10 +107,10 @@ def main() -> int:
         if problems:
             failures += 1
             for problem in problems:
-                print(f"FAIL {problem}")
+                print(f"FAIL {wheel}: {problem}")
         else:
             print(
-                f"ok   {wheel}: {len(REQUIRED)} license/notice files, "
+                f"ok   {wheel}: {len(REQUIRED)} license/notice files match originals, RECORD verified, "
                 "Apache-2.0 declared"
             )
     return 1 if failures else 0

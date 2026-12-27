@@ -92,9 +92,7 @@ MOD
   }
   # Keep stderr visible: when the registry is unreachable or a pinned module no
   # longer resolves, the real reason has to show up in the CI log.
-  ( cd "$scratch" && moon check >/dev/null ) || {
-    echo "deps corpus: moon check failed; the downloads may be incomplete" >&2
-  }
+  ( cd "$scratch" && moon check >/dev/null )
   local before after added
   before=$(wc -l < "$out" | tr -d ' ')
   if [ -d "$scratch/.mooncakes" ]; then
@@ -113,6 +111,7 @@ MOD
 }
 
 mkdir -p "$WORK"
+: > "$WORK/core.mod"
 : > "$LIST"
 
 targets="${1:-all}"
@@ -135,3 +134,6 @@ cd "$ROOT"
 # --graph also builds the type graph for each file, so a parse that succeeds
 # but yields nonsense is caught here rather than in the generator.
 moon run --target js src/cli -- --quiet --graph --list "$(to_native "$LIST")"
+if [ "$targets" != deps ]; then
+  cp "$(core_dir)/moon.mod" "$WORK/core.mod"
+fi

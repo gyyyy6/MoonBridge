@@ -10,7 +10,7 @@ Upstream component included in binary form: MoonBit Core standard library
 ---------------------------------------------------------------------------
 
   Module:    moonbitlang/core
-  Version:   1.0.0-rc2+ca74ebe6d
+  Version:   1.0.0-rc3+59b6157b9
   Source:    https://github.com/moonbitlang/core
   License:   Apache License 2.0 (LICENSES/Apache-2.0.txt)
   Copyright: International Digital Economy Academy (https://www.idea.edu.cn/)
@@ -20,7 +20,8 @@ This product includes software developed at the International Digital Economy
 Academy. `src/guest_gen/guest.mbt` is compiled with
 `moon build --target wasm --release`, and the resulting WebAssembly module
 `moonbridge/_guest.wasm` contains compiled code of the standard library packages
-the guest calls (`moonbitlang/core`'s `json`, `builtin` and `lexbuf`). The
+the guest calls. The demo includes `json`, `builtin` and `lexbuf`. Custom
+guests link the core functionality used by the selected library. The
 standard library is therefore redistributed here in object form, inside a
 wheel, and its license text plus this NOTICE travel with it: every wheel
 contains

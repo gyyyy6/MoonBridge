@@ -4,19 +4,36 @@
 
 **把 MoonBit 模块变成可 `pip install` 的 Python 包。**
 
-给一个 `moon.mod`，MoonBridge 读取它的公开接口（`moon info` 产物），生成一个真正的 Python
-包：模块、类、枚举、异常、`.pyi` 类型存根、docstring，加上 MoonBit 侧的运行时（句柄表 +
-稳定宿主 ABI），最后打成 wheel。
+**v0.1.6 发布文件** · [随包 wheel](dist/moonbridge-0.1.6-py3-none-any.whl) · [项目归属声明](NOTICE) · [MoonBit Core 许可证](third_party/moonbitlang-core/LICENSE) · [上游 NOTICE 全文](third_party/moonbitlang-core/NOTICE)
+
+在仓库根目录运行 `python scripts/check_wheel_licenses.py` 即可核验随包文件，无需安装 MoonBit 或 Python 依赖。
+
+MoonBridge 读取 `moon info` 生成的公开接口，生成 Python 模块、类型存根与 MoonBit 端的调用代码。打包后的 wheel 包含 Python 运行时和编译好的 WebAssembly 模块。
+
+| 想验证的内容 | 入口 |
+| --- | --- |
+| 随包示例 | 按下方 Quick Start 安装 v0.1.6，运行 19 项检查 |
+| 用自己的函数生成 wheel | 在当前源码中运行 `bash scripts/library.sh examples/mylib.mbt`，见[单文件教程](docs/usage-guide.md#31-从单文件生成-wheel) |
+| 从源码完整复测 | 安装 MoonBit、Node.js、Bash、Python 和 `wasmtime` 后运行 `bash scripts/e2e.sh`，产物在 `dist/rebuilt/` |
+
+**可调用范围**　v0.1.6 wheel 含 584 个 `.pyi` 文件，其中 json、builtin、lexbuf 和 callbacks 四个包带有可执行的 Python 绑定。语料解析成功只说明能读取接口。实际可调用的函数取决于绑定计划和编入 guest 的实现。单文件构建和批量函数类型提示见 [更新记录](CHANGELOG.md)。
 
 ```text
 moon.mod  ──moon info──▶  接口 IR  ──typemap──▶  代码生成  ──▶  wheel
                                                         │
                                           MoonBit 运行时（句柄/ABI）
                                                         │
-                                            wasm 模块 / native 库
+                                            wasm 模块
 ```
 
 ## Quick Start
+
+先克隆仓库并进入项目目录。使用预编译包建议选择 Python 3.13。源码开发请使用 **moonc 1.0.0-rc3**、Node.js 18+ 和 Bash，发行包所用 core 版本为 `1.0.0-rc3+59b6157b9`。
+
+```bash
+git clone https://github.com/gyyyy6/MoonBridge.git
+cd MoonBridge
+```
 
 三条命令，从零到调用一个真实的 MoonBit 函数。**只要 Python 3.9+**：不需要懂 wasm、
 不需要装 MoonBit 或 C 工具链、不需要配置任何路径；`wasmtime` 由 `pip` 自动带上。
@@ -34,21 +51,21 @@ python -m venv .venv
 不需要安装任何额外软件、工具链或依赖）：
 
 ```bash
-python -m pip install ./dist/moonbridge-0.1.5-py3-none-any.whl
+python -m pip install ./dist/moonbridge-0.1.6-py3-none-any.whl
 
 python -c "import moonbridge; moonbridge.install(); from moonbridge import moonbitlang__core__json as m; print('valid:', m.valid('[1, 2, 3]'))"
 
 python scripts/wheel_smoke.py
 ```
 
-预期 `valid: True`，随后 11 项自检全部 `ok`、末行 `wheel installed and functional`。
+预期 `valid: True`，随后 19 项检查全部 `ok`、末行 `wheel installed and functional`。
 `moonbridge.install()` 会加载 wheel 内置的 wasm guest；第 3 步依次验证 JSON 往返、
-对象构造与字段读写、`list` / `dict` / `lambda` 跨边界、类型化异常，以及结束时句柄归零。
+对象构造与字段读取、`list` / `dict` / `lambda` 跨边界、类型化异常，以及结束时句柄归零。
 首次安装需要联网一次（拉取 `wasmtime`）。
 
-**👉 [完整保姆级使用手册（点我）](docs/usage-guide.md)** —— 面向完全不懂 MoonBit 的 Python 开发者：环境准备（Windows/macOS/Linux）、安装 / 导入 / 调用 / 异常处理、把**自己的** MoonBit 库变成 Python 包、以及 5 个常见坑的解法。
+**[使用手册](docs/usage-guide.md)** —— 面向完全不懂 MoonBit 的 Python 开发者：环境准备（Windows/macOS/Linux）、安装 / 导入 / 调用 / 异常处理、把**自己的** MoonBit 库变成 Python 包、以及 5 个常见坑的解法。
 
-![Quick Start 演示：30 秒，真实命令输出逐帧生成（非屏幕录制）](docs/quickstart-demo.gif)
+[早期版本的 Quick Start 动画](docs/quickstart-demo.gif)仅展示流程。请使用上面的 v0.1.6 命令。
 
 > 动画里的输出取自干净 venv 的真实执行结果，只有 venv 的绝对路径缩写为 `<venv>/...`。
 > 完整可复现链路是 `bash scripts/e2e.sh`，打包细节见 [S6 打包](docs/s6-wheel.md)。
@@ -58,15 +75,37 @@ python scripts/wheel_smoke.py
 MoonBridge 以两种形态分发：
 
 - **MoonBit 模块**（已发布到 mooncakes.io）：`moon add gyyyy6/moonbridge`
-  包页：<https://mooncakes.io/docs/gyyyy6/moonbridge> ｜ 版本 `0.1.5` ｜ Apache-2.0。
-- **Python wheel**：`pip install ./dist/moonbridge-0.1.5-py3-none-any.whl`（见上方 Quick Start）。
+  包页：<https://mooncakes.io/docs/gyyyy6/moonbridge> ｜ 版本 `0.1.6` ｜ Apache-2.0。
+- **Python wheel**：`pip install ./dist/moonbridge-0.1.6-py3-none-any.whl`（见上方 Quick Start）。
   预编译的 wheel **随仓库一起提交**，克隆下来即可安装，不需要 MoonBit 工具链；
   想从源码重建用 `bash scripts/e2e.sh`。完整用法见 [用户手册](docs/usage-guide.md)。
 
-发布实测：`moon publish --dry-run` 返回 `202 Accepted`、`moon publish` 返回 `200 OK`；
-`moon search "gyyyy6/moonbridge"` 可见 `gyyyy6/moonbridge@0.1.5`，
-在一个独立的临时模块中执行 `moon add gyyyy6/moonbridge` 已成功解析到 `@0.1.5`。
+在独立 MoonBit 项目中运行 `moon add gyyyy6/moonbridge@0.1.6` 后，可在 `moon.pkg` 中导入 `gyyyy6/moonbridge/abi` 等子包。生成脚本与 wheel 随 GitHub 仓库提供。
 
+### 用自己的函数生成 Python 包
+
+在新的虚拟环境中执行以下命令。示例源码见 [mylib.mbt](examples/mylib.mbt)，环境准备见[单文件教程](docs/usage-guide.md#31-从单文件生成-wheel)。
+
+```bash
+bash scripts/library.sh examples/mylib.mbt
+python -m pip install ./dist/custom/moonbridge-0.1.6+local-py3-none-any.whl
+python -I examples/check_mylib.py
+```
+
+预期输出为 `Custom wheel passed: add, greet, Option, batch, Result`。可将示例文件换成独立可编译的单个源码文件，并对应修改调用代码。多包项目还需配置导入和绑定范围。
+
+### v0.1.6 验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| MoonBit 测试 | Wasm 和 JS 各 183 项通过，另有 4 组 CLI 集成测试 |
+| 真实接口 | 169 份标准库接口和 422 份依赖接口，19,550 条声明 |
+| 全量生成 | 加入 callbacks 后有 584 份存根，mypy 严格检查 588 个源文件通过 |
+| 运行时 | 六组各 10 万次调用，最终 `live=0`、`dropped=0` |
+| 安装与再分发 | 19 项安装检查，另校验四份许可与声明以及 RECORD |
+
+> 以下为各阶段完成时的历史数据。当前交付物以文首说明和 [CHANGELOG](CHANGELOG.md) 为准。
+>
 > 状态：**S0 通过、S1 通过、S2 通过、S3 通过、S4 通过、S5 通过、S6 通过**（2026-11-06）。
 > S0：调用 ABI、内存共享、宿主↔MoonBit 字节流、UTF-8 往返全部跑通，实测见
 > [spikes/01-wasm-python](spikes/01-wasm-python/)。
@@ -105,13 +144,11 @@ MoonBit 已经能编译到 wasm / wasm-gc / js / native，但**别的语言调�
 | Java / Android | `Nanaloveyuki/ajni` | JNI 双向运行时（仅 Java） |
 | C | `icyaaaww/moonbind` | 从 C 头文件生成 MoonBit 绑定（**反方向**） |
 | TypeScript | `mizchi/ts` | TS ↔ MoonBit 桥接 |
-| **Python** | **无** | — |
-| **Go / Rust / Swift / PHP** | **无** | — |
+| **Python** | 本项目 MoonBridge | 生成 Python 绑定和 wasm guest，构建可安装的 wheel |
 
-MoonBridge 补的是这一层：**不是给某个库手写一层包装，而是把"跨语言绑定"本身做成编译器式的生成器**。
-增量不在"又一个包装库"，而在：
+MoonBridge 的主要能力包括以下四项。
 
-1. **通用性**：任意 MoonBit 模块一条命令生成，不是一次性胶水；
+1. **通用性**：通过同一套生成器处理不同包的公开接口。单文件入口适用于独立的 MoonBit 源码，多包项目需要配置导入和绑定范围。
 2. **所有权协议**：GC 托管对象通过句柄表跨越边界，宿主永远不会拿到悬垂指针；
 3. **类型保真**：MoonBit 的 `enum` / `Option` / `Result` / 泛型映射成 Python 侧有类型的对象，
    而不是 `dict` 与 `Any`；
@@ -295,17 +332,17 @@ except mjson.ParseError as exc: ...                  # suberror -> except 类
 前五个阶段的产物是"能跑的一堆文件"。S6 的验收只有一句：
 
 ```bash
-pip install ./dist/moonbridge-0.1.5-py3-none-any.whl
+pip install ./dist/moonbridge-0.1.6-py3-none-any.whl
 python -c "import moonbridge; moonbridge.install()"
 ```
 
-构建系统是自己写的 219 行 PEP 517 后端（`pack/moonbridge_build.py`），`requires = []`——用户不必为了装这个包先装
-setuptools，断网也能构建。wheel 里是可移植的 wasm 与 559 个 `.pyi`，`Tag: py3-none-any`
+构建系统使用项目自带的 PEP 517 后端（`pack/moonbridge_build.py`），`requires = []`——用户不必为了装这个包先装
+setuptools，断网也能构建。wheel 里是可移植的 wasm 与 584 个 `.pyi`，`Tag: py3-none-any`
 由 `Requires-Dist: wasmtime>=20` 兜住平台差异。
 
 | | S5 | S6 |
 |---|---|---|
-| 分发形态 | `_gen/` 一个目录 | **`moonbridge-0.1.5-py3-none-any.whl`**（511 KB / 577 条目） |
+| 分发形态 | `_gen/` 一个目录 | **`moonbridge-0.1.6-py3-none-any.whl`**（441,843 字节 / 602 条目） |
 | 构建依赖 | — | **0**（标准库） |
 | 构建可复现 | — | 两次构建 sha256 相同，且与 pip 驱动后端的结果相同 |
 | 安装后的初始化 | 传 wasm 路径 | `moonbridge.install()` |
@@ -326,7 +363,7 @@ S0 测出单次往返 6.9–22.7 μs，[ADR 0001](docs/decisions/0001-wasm-first
 新：mjson.valid_many([(x,) ...])   →  1 × (encode N + wasm call + read + decode N)
 ```
 
-生成器为每个**可批量**的函数自动产出 `<fn>_many`（可批量 = 全位置参数、且参数里没有函数值；
+当前源码为每个**可批量**的自由函数自动产出 `<fn>_many`（可批量 = 至少一个参数、全位置参数、且参数里没有函数值；
 labelled / optional 参数或回调在元组里没有无歧义的位置，仍走单次调用）。
 低层入口是 `moonbridge.run_batch(symbol, calls, wrap=...)`，供自定义批量使用。
 
@@ -338,7 +375,7 @@ moonbridge.install()
 mjson.valid_many([('{"a": 1}',), ("{oops",), ("[]",)])   # [True, False, True]
 ```
 
-### 10 万次实测（Windows 11 / Python 3.13 / wasmtime 50.0.1，batch size 256）
+### 早期版本的 10 万次实测（Windows 11 / Python 3.13 / wasmtime 50.0.1，batch size 256）
 
 | 模式 | 总耗时 | 每次调用 | 宿主跨越次数 |
 | --- | --- | --- | --- |
@@ -350,10 +387,10 @@ mjson.valid_many([('{"a": 1}',), ("{oops",), ("[]",)])   # [True, False, True]
 纯 wasm `nop` 基线（6.9 μs）附近——剩下基本是 MoonBit 自己执行 `valid` 的成本，
 绑定层被摊薄到接近零。
 
-### 不变量没有被牺牲
+### v0.1.6 回归检查
 
-- `moon test --deny-warn` **171/171**（wasm + js 双目标）、`moon fmt --check`、
-  `mypy --strict`（563 个源文件，0 报错）、`reuse lint` 84/84 全绿。
+- `moon test --deny-warn` **183/183**（wasm + js 双目标）、`moon fmt --check`、
+  `mypy --strict`（588 个源文件，0 报错）、`reuse lint` 通过。
 - 原有 6 个 10 万次用例的句柄与内存曲线逐字节不变：`live=0`、`dropped=0`、
   guest 内存平直（192 / 384 KiB）。
 - 批量路径额外断言：返回句柄的批量调用全部 `close()` 后 `live=0`；**在一批中间插入一个
@@ -366,38 +403,52 @@ mjson.valid_many([('{"a": 1}',), ("{oops",), ("[]",)])   # [True, False, True]
 
 ## 开发
 
+在独立的 Python 3.13 环境中安装开发依赖。Windows 请使用 Git Bash。打包前会比对当前 core 版本和两份上游文本。若工具链改变，请同步复核归属与生成代码。
+
 ```bash
+python -m pip install wasmtime==50.0.1 mypy "reuse[charset-normalizer]"
+moon version --all
 # MoonBit 侧
 moon check --deny-warn
-moon test  --deny-warn
+moon test --deny-warn
+moon check --target js --deny-warn
+moon test --target js --deny-warn
+moon build --target wasm --release
 moon fmt --check
+python scripts/test_cli.py
+python scripts/check_wheel_licenses.py
+python -m reuse lint
 
 # 语料（core 子集离线可跑；all 需要网络）
 bash scripts/corpus.sh core
 bash scripts/corpus.sh all
 
-# 生成 Python stub 并跑 mypy strict
+# 复现发行包时先全量生成。干净目录直接跑 e2e.sh 仅收集标准库与 callbacks
 bash scripts/gen.sh all
 
 # 生成 + 端到端 + 10 万次基准（含单次 vs 批量对比；需要 python + wasmtime）
 bash scripts/e2e.sh
 BENCH_CALLS=20000 bash scripts/e2e.sh   # 快速跑一遍
 
+# 用自己的单个 .mbt 文件生成 wheel，输出在 dist/custom/
+bash scripts/library.sh examples/mylib.mbt
+
 # 只打包：构建 wheel、装进临时 venv、从仓库外冒烟测试
 bash scripts/wheel.sh
 bash scripts/wheel.sh --keep-venv       # 留着 venv 检查
 
 # Spike 复现（需要 Python 3.10+ 与 wasmtime）
-cd spikes/01-wasm-python/module && moon build --target wasm && cd ..
-python bridge_test.py
+cd spikes/01-wasm-python/module && moon build --target wasm --release && cd ..
+python bridge_test.py module/_build/wasm/release/build/moonbridge-spike.wasm
 ```
 
-> CLI 目前在 js 后端运行（唯一不依赖 C 工具链的后端），文件读取只有一处
-> `extern "js"`，其余代码与目标无关。
+> CLI 在 JS 后端运行。文件读写、目录创建与退出码设置通过 `extern "js"` 接入 Node.js。
 
-工具链：MoonBit `0.1.20261207`（moonc `1.0.0-rc2`）/ Python 3.13 / wasmtime 50.0.1。
+工具链：MoonBit `0.1.20261218`（moonc `1.0.0-rc3`）/ Python 3.13 / wasmtime 50.0.1。
 
-> **工具链漂移**是这个项目的常态而不是意外：CI 只能装 `latest`（版本化下载地址返回 403），
+> **2026-12-27：moonc `1.0.0-rc3` 适配**。重新生成 guest，更新上游 NOTICE 和 wheel。详见 [CHANGELOG](CHANGELOG.md)。
+
+> **工具链漂移**是这个项目的常态而不是意外：CI 使用 `latest`（版本化下载地址返回 403），
 > 而生成器的输入是编译器产出的 `.mbti`、输出是调用 core 的代码。所以 core 一升级，红是正常的，
 > 修法固定三步：`bash scripts/corpus.sh core` 刷新语料 → 重新生成 guest →
 > 在 `src/gen` 里修掉生成器对新 core 的不兼容。`0.1.20261119`（moonc `0.10.22`）这一轮修的是：
@@ -436,10 +487,10 @@ python bridge_test.py
       `suberror` 变成 Python 异常类（见 [报告](docs/s5-containers-and-callbacks.md)）
 - [x] **S6** PEP 517 打包与真实包端到端：自写构建后端（零依赖、可复现），
       `pip install` 后 `import moonbridge` 即可用（见 [报告](docs/s6-wheel.md)）
-- [x] **批量协议（Batching）**：`mb_call_batch` + 自动生成的 `*_many` + `run_batch`；
+- [x] **S7 批量协议（Batching）**：`mb_call_batch` + 自动生成的 `*_many` + `run_batch`；
       10 万次 `valid()` **5.87× 加速**（40.34 → 6.87 μs/次），0 泄漏
       （见 [报告](docs/batching.md)；兑现 ADR 0001 第 2 条）
-- [ ] **S7** native(C ABI) 后端、文档站（CI 双目标矩阵与 REUSE 合规已在 S6 后补齐）
+- [ ] **S8** native(C ABI) 后端、文档站（CI 双目标矩阵与 REUSE 合规已在 S6 后补齐）
 
 逐版本的改动见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -478,7 +529,8 @@ fdlibm / V8 / Go / musl / FreeBSD / Arm / Rich Felker / Orson Peters 等第三�
 | `THIRD-PARTY-moonbitlang-core-NOTICE.txt` | 上游 `NOTICE` 逐字副本（含第三方条款） |
 
 上游原件存放在 [`third_party/moonbitlang-core/`](third_party/moonbitlang-core/)
-（版本 `1.0.0-rc2+ca74ebe6d`，取自构建 guest 的同一条工具链），由
-`scripts/wheel.sh` 复制进 wheel；`scripts/check_wheel_licenses.py` 在打包后与 CI 中
-校验这四个文件存在、非空、且 `METADATA` 声明了 `License: Apache-2.0`。
+（版本 `1.0.0-rc3+59b6157b9`，取自构建 guest 的同一条工具链），由
+`scripts/wheel.sh` 在打包前核对工具链中的两份原件。使用自定义工具链时，请让
+`MOON_HOME` 指向构建 guest 的工具链根目录。打包后和 CI 中，
+`scripts/check_wheel_licenses.py` 逐字节比对四份文件，校验 `RECORD` 中所有条目的哈希与大小，并核对 `METADATA` 中的 `License: Apache-2.0`。
 `wasmtime` 是运行时依赖（Apache-2.0 WITH LLVM-exception），由 `pip` 单独安装，不在 wheel 内。

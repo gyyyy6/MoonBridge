@@ -41,10 +41,10 @@ to_native() {
   fi
 }
 
-if command -v python3 >/dev/null 2>&1; then
-  PYTHON=python3
-else
+if python -c 'import pip' >/dev/null 2>&1; then
   PYTHON=python
+else
+  PYTHON=python3
 fi
 
 cd "$ROOT"
@@ -52,7 +52,9 @@ cd "$ROOT"
 # An existing manifest is honoured, so a developer who ran `gen.sh all` gets
 # the full corpus; a fresh checkout only has the standard library, which is all
 # this script needs (`json`, `builtin` and `lexbuf` are all in it).
-if [ ! -s "$ROOT/_corpus/manifest.txt" ]; then
+CORE_DIR="${MOON_CORE:-${MOON_HOME:-$HOME/.moon}/lib/core}"
+if [ ! -s "$ROOT/_corpus/manifest.txt" ] ||
+   ! cmp -s "$CORE_DIR/moon.mod" "$ROOT/_corpus/core.mod"; then
   echo "== collecting interface dumps =="
   bash scripts/corpus.sh core >/dev/null
 fi
@@ -82,7 +84,7 @@ moon run --target js src/cli -- \
 
 # The generator writes readable but unformatted code; `moon fmt` makes the
 # checked-in copy the same file every run produces.
-moon fmt >/dev/null 2>&1 || true
+moon fmt >/dev/null
 if command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1; then
   if git diff --quiet -- src/guest_gen; then
     echo "guest is in sync with the generator"
@@ -106,7 +108,7 @@ if "$PYTHON" -c "import mypy" 2>/dev/null; then
   # be left out of this run: mypy rejects a duplicate module. The stub is
   # checked by `gen.sh`, which is why the module is the one kept here.
   "$PYTHON" -m mypy --strict --no-incremental --python-version 3.13 \
-    --exclude 'moonbitlang__core__(json|builtin|lexbuf)\.pyi$' \
+    --exclude '(moonbitlang__core__(json|builtin|lexbuf)|gyyyy6__moonbridge__callbacks)\.pyi$' \
     "$OUT/moonbridge"
 else
   echo "skipped: mypy is not installed"

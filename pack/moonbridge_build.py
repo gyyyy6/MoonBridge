@@ -116,8 +116,15 @@ def _license_files(project: Path) -> Iterator[tuple[str, bytes]]:
     `.dist-info/licenses/`, where pip keeps them next to `METADATA`.
     """
     root = project / "licenses"
-    if not root.is_dir():
-        return
+    for name in (
+        "LICENSE",
+        "NOTICE",
+        "THIRD-PARTY-moonbitlang-core-LICENSE.txt",
+        "THIRD-PARTY-moonbitlang-core-NOTICE.txt",
+    ):
+        required = root / name
+        if not required.is_file() or not required.read_bytes().strip():
+            raise RuntimeError(f"Missing or empty redistribution file: {required}")
     for path in sorted(root.rglob("*")):
         if path.is_file():
             yield path.relative_to(root).as_posix(), path.read_bytes()

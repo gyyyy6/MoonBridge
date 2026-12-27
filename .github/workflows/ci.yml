@@ -26,7 +26,9 @@ jobs:
 
       # Canonical gate, exactly as documented in README / the retrospective.
       - name: Check
-        run: moon check --deny-warn
+        run: |
+          moonc -v
+          moon check --deny-warn
 
       - name: Test
         run: moon test --deny-warn
@@ -85,6 +87,11 @@ jobs:
       # or placeholder file, and on METADATA not declaring Apache-2.0.
       - name: Wheel ships licenses and notices
         run: python scripts/check_wheel_licenses.py
+
+      - name: Install and exercise the committed Quick Start wheel
+        run: |
+          python -m pip install ./dist/*.whl
+          python -I scripts/wheel_smoke.py
 
   corpus:
     name: Corpus (real .mbti files parse)
@@ -165,8 +172,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install wasmtime
-        run: python -m pip install --disable-pip-version-check wasmtime==50.0.1
+      - name: Install runtime and type checker
+        run: python -m pip install --disable-pip-version-check wasmtime==50.0.1 mypy
+
+      - name: CLI arguments, exit codes and filesystem failures
+        run: python scripts/test_cli.py
 
       # Regenerates the stubs, the callable modules and the guest half from one
       # plan, then drives the generated Python against the compiled guest and
@@ -175,7 +185,16 @@ jobs:
       # on a leak, on a release the guest could not route, or on a batch that
       # lost a handle after a typed failure — the S4 and batching criteria.
       - name: Generate, run, benchmark
-        run: bash scripts/e2e.sh
+        run: |
+          bash scripts/e2e.sh
+          git diff --exit-code -- src/guest_gen
+
+      - name: Build and test a standalone library without the demo bindings
+        run: |
+          bash scripts/library.sh examples/mylib.mbt
+          python -m pip install ./dist/custom/*.whl
+          python -I examples/check_mylib.py
+          python -m mypy --strict examples/check_mylib.py
 
   spike-wasm-python:
     name: Spike 01 (Python <-> Wasm)

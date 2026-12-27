@@ -3648,6 +3648,26 @@ fn dispatch(symbol : String, payload : Bytes) -> @abi.Status {
         error => @abi.Failed(error.to_string())
       }
     }
+    "moonbitlang/core/builtin::UInt64::mul_hi" => {
+      let a0 = match dec_builtin_UInt64(arg(argv, 0)) {
+        Some(v) => v
+        None =>
+          return @abi.Failed(
+            "moonbitlang/core/builtin::UInt64::mul_hi: bad argument 1",
+          )
+      }
+      let a1 = match dec_builtin_UInt64(arg(argv, 1)) {
+        Some(v) => v
+        None =>
+          return @abi.Failed(
+            "moonbitlang/core/builtin::UInt64::mul_hi: bad argument 2",
+          )
+      }
+      let value = @builtin.UInt64::mul_hi(a0, a1)
+      @abi.Ok(enc_builtin_UInt64(Some(value))) catch {
+        error => @abi.Failed(error.to_string())
+      }
+    }
     "moonbitlang/core/builtin::UInt64::popcnt" => {
       let a0 = match dec_builtin_UInt64(arg(argv, 0)) {
         Some(v) => v
@@ -3935,6 +3955,31 @@ fn dispatch(symbol : String, payload : Bytes) -> @abi.Status {
           )
       }
       let value = @builtin.Double::floor(a0)
+      @abi.Ok(enc_double(Some(value)))
+    }
+    "moonbitlang/core/builtin::Double::fma" => {
+      let a0 = match dec_double(arg(argv, 0)) {
+        Some(v) => v
+        None =>
+          return @abi.Failed(
+            "moonbitlang/core/builtin::Double::fma: bad argument 1",
+          )
+      }
+      let a1 = match dec_double(arg(argv, 1)) {
+        Some(v) => v
+        None =>
+          return @abi.Failed(
+            "moonbitlang/core/builtin::Double::fma: bad argument 2",
+          )
+      }
+      let a2 = match dec_double(arg(argv, 2)) {
+        Some(v) => v
+        None =>
+          return @abi.Failed(
+            "moonbitlang/core/builtin::Double::fma: bad argument 3",
+          )
+      }
+      let value = @builtin.Double::fma(a0, a1, a2)
       @abi.Ok(enc_double(Some(value)))
     }
     "moonbitlang/core/builtin::Double::hash" => {
@@ -5579,17 +5624,6 @@ fn dispatch(symbol : String, payload : Bytes) -> @abi.Status {
         error => @abi.Failed(error.to_string())
       }
     }
-    "moonbitlang/core/builtin::Bytes::to_string" => {
-      let a0 = match dec_builtin_Bytes(arg(argv, 0)) {
-        Some(v) => v
-        None =>
-          return @abi.Failed(
-            "moonbitlang/core/builtin::Bytes::to_string: bad argument 1",
-          )
-      }
-      let value = @builtin.Bytes::to_string(a0)
-      @abi.Ok(enc_str(Some(value)))
-    }
     "moonbitlang/core/builtin::Bytes::to_unchecked_string" => {
       let a0 = match dec_builtin_Bytes(arg(argv, 0)) {
         Some(v) => v
@@ -6379,17 +6413,6 @@ fn dispatch(symbol : String, payload : Bytes) -> @abi.Status {
       @abi.Ok(enc_builtin_Bytes(Some(value))) catch {
         error => @abi.Failed(error.to_string())
       }
-    }
-    "moonbitlang/core/builtin::BytesView::to_string" => {
-      let a0 = match dec_builtin_BytesView(arg(argv, 0)) {
-        Some(v) => v
-        None =>
-          return @abi.Failed(
-            "moonbitlang/core/builtin::BytesView::to_string: bad argument 1",
-          )
-      }
-      let value = @builtin.BytesView::to_string(a0)
-      @abi.Ok(enc_str(Some(value)))
     }
     "moonbitlang/core/builtin::StringView::add" => {
       let a0 = match dec_builtin_StringView(arg(argv, 0)) {

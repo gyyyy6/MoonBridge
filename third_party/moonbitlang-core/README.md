@@ -24,13 +24,13 @@ without anyone re-typing or paraphrasing a license.
 
 ```
 name = "moonbitlang/core"
-version = "1.0.0-rc2+ca74ebe6d"
+version = "1.0.0-rc3+59b6157b9"
 license = "Apache-2.0"
 repository = "https://github.com/moonbitlang/core"
 ```
 
 The copy was taken from the toolchain that builds the committed guest
-(`moonc 1.0.0-rc2`, moon `0.1.20261207`), from `$MOON_HOME/lib/core`. When the
+(`moonc 1.0.0-rc3`, moon `0.1.20261218`), from `$MOON_HOME/lib/core`. When the
 toolchain is bumped, refresh these two files from the new `lib/core` and update
 the version above and in `NOTICE`; `scripts/wheel.sh` copies the files it finds
 here, and the wheel smoke test fails if they stop reaching the wheel.
