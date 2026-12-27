@@ -748,13 +748,22 @@ fn Emitter::render_many(
   ret : @map.PyType,
 ) -> String {
   self.typing_used.set("Sequence", true)
-  self.typing_used.set("cast", true)
   let parts : Array[String] = []
   for ty in types {
     parts.push(ty.render())
   }
   let tuple_ty = "tuple[" + join(parts, ", ") + "]"
   let list_ty = "list[" + ret.render() + "]"
+  let signature = "def " +
+    name +
+    "_many(calls: Sequence[" +
+    tuple_ty +
+    "]) -> " +
+    list_ty
+  if self.output == Stub {
+    return signature + ": ..."
+  }
+  self.typing_used.set("cast", true)
   let mut prelude = ""
   let wrap = match ret {
     @map.PyHandle(cls, _) => {
@@ -766,12 +775,7 @@ fn Emitter::render_many(
     }
     _ => "None"
   }
-  "def " +
-  name +
-  "_many(calls: Sequence[" +
-  tuple_ty +
-  "]) -> " +
-  list_ty +
+  signature +
   ":\n" +
   "    \"\"\"Calls `" +
   name +
@@ -855,8 +859,7 @@ fn Emitter::render_func(
         // A batch companion is only meaningful for a bound module, needs at
         // least one argument tuple to be worth a crossing, and must agree
         // with what the planner actually put behind the symbol.
-        if self.output == Bind &&
-          sig.types.length() > 0 &&
+        if sig.types.length() > 0 &&
           all_positional(f.params) &&
           self.batchable(symbol) &&
           self.claim(name + "_many") {
@@ -932,9 +935,11 @@ fn Emitter::render_struct(self : Emitter, s : @mbti.StructDecl) -> String? {
     }
     match self.output {
       Stub =>
-        members.push(
-          "    def __init__(" + join(ctor_params, ", ") + ") -> None: ...",
-        )
+        if self.callable(ctor) {
+          members.push(
+            "    def __init__(" + join(ctor_params, ", ") + ") -> None: ...",
+          )
+        }
       Bind =>
         if self.has_symbol(ctor) {
           // Construction goes through the guest: the object it makes is the
@@ -974,13 +979,19 @@ fn Emitter::render_struct(self : Emitter, s : @mbti.StructDecl) -> String? {
     } else {
       f.name
     }
+    let getter = getter_symbol(self.pkg_name, s.name, member_name)
+    let setter = setter_symbol(self.pkg_name, s.name, member_name)
     match self.output {
       Stub => {
+        if !self.callable(getter) {
+          i = i + 1
+          continue
+        }
         members.push("    @property")
         members.push(
           "    def " + field_names[i] + "(self) -> " + ty.render() + ": ...",
         )
-        if f.is_mut {
+        if f.is_mut && self.callable(setter) {
           members.push("    @" + field_names[i] + ".setter")
           members.push(
             "    def " +
@@ -994,8 +1005,6 @@ fn Emitter::render_struct(self : Emitter, s : @mbti.StructDecl) -> String? {
       Bind => {
         // A read is a symbol like any other; without one the module would fail
         // at the call site, so the member is left out instead.
-        let getter = getter_symbol(self.pkg_name, s.name, member_name)
-        let setter = setter_symbol(self.pkg_name, s.name, member_name)
         if self.has_symbol(getter) {
           members.push("    @property")
           members.push(
@@ -1014,7 +1023,7 @@ fn Emitter::render_struct(self : Emitter, s : @mbti.StructDecl) -> String? {
         } else {
           self.skipped = self.skipped + 1
         }
-        if f.is_mut {
+        if f.is_mut && self.has_symbol(getter) {
           if self.has_symbol(setter) {
             members.push("    @" + field_names[i] + ".setter")
             members.push(
@@ -1248,7 +1257,10 @@ fn Emitter::render_enum(
     Some(line) => members.push(line)
     None => ()
   }
-  if self.output == Stub && ctors.length() == 1 && ctors[0].fields.length() > 0 {
+  // Bound enums are opaque handles. Only type-only output describes the
+  // original variants. The runtime has no tag property or variant constructor.
+  let describe_variants = self.output == Stub && self.plan is None
+  if describe_variants && ctors.length() == 1 && ctors[0].fields.length() > 0 {
     let ctor_params : Array[String] = ["self"]
     let mut index = 0
     for f in ctors[0].fields {
@@ -1269,13 +1281,13 @@ fn Emitter::render_enum(
     members.push(
       "    def __init__(" + join(ctor_params, ", ") + ") -> None: ...",
     )
-  } else if self.output == Stub && (ctors.length() > 1 || is_error) {
+  } else if describe_variants && (ctors.length() > 1 || is_error) {
     // Several payload shapes cannot be described by one signature; the tag
     // plus an open payload is the honest common denominator.
     self.typing_used.set("Any", true)
     members.push("    def __init__(self, tag: str, *args: Any) -> None: ...")
   }
-  if self.output == Stub && ctors.length() > 0 {
+  if describe_variants && ctors.length() > 0 {
     members.push("    @property")
     members.push("    def tag(self) -> str: ...")
   }
@@ -1461,12 +1473,8 @@ fn Emitter::assemble(self : Emitter) -> String {
         self.pkg_name +
         "`.\n\n" +
         "Generated by MoonBridge from `pkg.generated.mbti`. Do not edit by hand.\n\n" +
-        "Every function here forwards to the guest as one frame; the signature is\n" +
-        "the one the stub declares, so the type checker and the call agree by\n" +
-        "construction. Fields and constructors are declared in the stub but not\n" +
-        "bound here: reading a field and calling a constructor both need a symbol\n" +
-        "the guest has to export, and a body that invented one would fail at the\n" +
-        "call site instead of at generation time.\n" +
+        "Functions forward calls to the guest. Constructors and properties are\n" +
+        "bound when the guest plan provides the corresponding symbols.\n" +
         "\"\"\"\n",
       )
   }

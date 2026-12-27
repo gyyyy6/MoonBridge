@@ -51,8 +51,7 @@ pub(all) enum Wire {
   WStrView
   /// `Unit`: nothing on the wire.
   WUnit
-  /// `T?`. In a return position `None` is `null`; in a parameter position it
-  /// means the callee declared the parameter optional.
+  /// An Option value or an omitted labelled argument, distinguished by Sym.labels.
   WMaybe(Wire)
   /// A value that stays in the guest's heap.
   WHandle(TyRef)
@@ -670,7 +669,7 @@ fn Builder::wire_out(
     @mbti.Optional(inner) =>
       match self.wire_out(pkg, inner, owner) {
         // `T??` is not a shape the frame has; refusing keeps the decoder total.
-        Some(WMaybe(_)) => None
+        Some(WMaybe(_)) | Some(WRes(_, _)) => None
         Some(w) => Some(WMaybe(w))
         None => None
       }
@@ -686,6 +685,7 @@ fn Builder::wire_out(
             // the stub still advertised them.
             if err_args.length() == 0 && self.renderable_error(pkg, err) {
               match self.wire_out(pkg, args[0], owner) {
+                Some(WRes(_, _)) => None
                 Some(ok) => Some(WRes(ok, WStr))
                 None => None
               }
@@ -1045,7 +1045,7 @@ fn Builder::note_handle(self : Builder, w : Wire) -> Unit {
         self.next_tag = self.next_tag + 1
       }
     }
-    WMaybe(inner) => self.note_handle(inner)
+    WMaybe(inner) | WRes(inner, _) => self.note_handle(inner)
     _ => ()
   }
 }

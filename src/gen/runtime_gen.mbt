@@ -946,7 +946,10 @@ pub fn render_init() -> String {
   "from __future__ import annotations\n" +
   "\n" +
   "from pathlib import Path\n" +
-  "from typing import Any, Callable, Sequence\n" +
+  "from typing import TYPE_CHECKING, Any, Callable, Sequence\n" +
+  "\n" +
+  "if TYPE_CHECKING:\n" +
+  "    from ._wasmtime import WasmHost\n" +
   "\n" +
   "from ._runtime import (\n" +
   "    MoonError,\n" +
@@ -976,7 +979,7 @@ pub fn render_init() -> String {
   "_GUEST_FILE = \"_guest.wasm\"\n" +
   "\n" +
   "\n" +
-  "def open_guest(wasm: str | Path | None = None) -> tuple[object, Runtime]:\n" +
+  "def open_guest(wasm: str | Path | None = None) -> tuple[WasmHost, Runtime]:\n" +
   "    \"\"\"Loads the guest module this package ships and returns its host.\n" +
   "\n" +
   "    The wheel carries the wasm binary next to this file, so a caller who\n" +
@@ -991,7 +994,7 @@ pub fn render_init() -> String {
   "    return host, runtime\n" +
   "\n" +
   "\n" +
-  "def install(wasm: str | Path | None = None) -> tuple[object, Runtime]:\n" +
+  "def install(wasm: str | Path | None = None) -> tuple[WasmHost, Runtime]:\n" +
   "    \"\"\"Loads the guest and makes it the one every generated module calls.\n" +
   "\n" +
   "    This is the whole setup a user needs:\n" +

@@ -295,6 +295,15 @@ fn postfix_plan() -> @gen.Plan {
 }
 
 ///|
+test "a scalar-only guest supports release and passes positional Option values" {
+  let guest = @gen.render_guest(postfix_plan())
+  assert_true(guest.contains("fn release_pairs("))
+  assert_true(guest.contains("@postfix.opt(a0)"))
+  assert_false(guest.contains("@postfix.opt(="))
+  assert_false(guest.contains("fn enc_str("))
+}
+
+///|
 test "a postfix T? parameter becomes a maybe on the wire" {
   let plan = postfix_plan()
   // Before the fix `wire_in` had no `TypeExpr::Optional` branch: this legal

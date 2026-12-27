@@ -5,9 +5,7 @@
 //! used to prove the parser handles real-world interfaces, and the exit code is
 //! non-zero as soon as one file fails, so it can gate CI.
 //!
-//! The executable currently targets the JavaScript backend because that is the
-//! one backend available without a C toolchain; `read_text_file` is the single
-//! host-specific call in the whole program.
+//! The CLI uses Node.js for file I/O, directory creation and exit codes.
 
 ///|
 /// Reads a file as UTF-8. Returns the empty string when the path is missing or
@@ -102,6 +100,24 @@ fn format_rate(rate : Double) -> String {
 }
 
 ///|
+/// Keep argument validation independent of the Node.js process.
+fn option_error(
+  gen_dir : String?,
+  bind : Array[String],
+  guest : Array[String],
+  guest_out : String?,
+) -> String? {
+  if gen_dir is None &&
+    (bind.length() > 0 || guest.length() > 0 || guest_out is Some(_)) {
+    return Some("--bind, --guest and --guest-out require --gen")
+  }
+  if guest_out is Some(_) && guest.length() == 0 {
+    return Some("--guest-out needs --guest")
+  }
+  None
+}
+
+///|
 /// Aggregate counters over a generation run.
 priv struct GenTally {
   mut stubs : Int32
@@ -159,25 +175,6 @@ fn run_gen(
   guest : Array[String],
   guest_out : String?,
 ) -> Int32 {
-  let pkg_dir = out_dir + "/moonbridge"
-  if !make_dir(pkg_dir) {
-    println("error: cannot create " + pkg_dir)
-    return 1
-  }
-  ignore(write_text_file(pkg_dir + "/__init__.py", @gen.render_init()))
-  ignore(
-    write_text_file(
-      pkg_dir + "/" + @gen.runtime_filename(),
-      @gen.render_runtime(),
-    ),
-  )
-  ignore(
-    write_text_file(pkg_dir + "/" + @gen.codec_filename(), @gen.render_codec()),
-  )
-  ignore(
-    write_text_file(pkg_dir + "/" + @gen.host_filename(), @gen.render_host()),
-  )
-  ignore(write_text_file(pkg_dir + "/py.typed", ""))
   let tally = GenTally::new()
   let pkgs : Array[@mbti.Package] = []
   for path in files {
@@ -193,6 +190,44 @@ fn run_gen(
         tally.failed = tally.failed + 1
         println("FAIL " + path + ": " + msg)
       }
+    }
+  }
+  if tally.failed > 0 {
+    return tally.failed
+  }
+  let names = pkgs.map(fn(pkg) { pkg.name })
+  for target in guest {
+    if !names.contains(target) {
+      println("FAIL --guest " + target + ": not among the input interfaces")
+      return 1
+    }
+  }
+  for target in bind {
+    if !names.contains(target) ||
+      (guest.length() > 0 && !guest.contains(target)) {
+      println(
+        "FAIL --bind " + target + ": missing interface or absent from --guest",
+      )
+      return 1
+    }
+  }
+  let pkg_dir = out_dir + "/moonbridge"
+  if !make_dir(pkg_dir) {
+    println("error: cannot create " + pkg_dir)
+    return 1
+  }
+  for
+    entry in [
+      ("__init__.py", @gen.render_init()),
+      (@gen.runtime_filename(), @gen.render_runtime()),
+      (@gen.codec_filename(), @gen.render_codec()),
+      (@gen.host_filename(), @gen.render_host()),
+      ("py.typed", ""),
+    ] {
+    let (name, text) = entry
+    if !write_text_file(pkg_dir + "/" + name, text) {
+      println("FAIL cannot write " + name)
+      return 1
     }
   }
   let world = @map.World::build(pkgs)
@@ -296,10 +331,7 @@ fn run_gen(
   // the Python side is read off.
   match guest_out {
     Some(dir) =>
-      if guest.length() == 0 {
-        tally.failed = tally.failed + 1
-        println("FAIL --guest-out needs --guest")
-      } else if !make_dir(dir) {
+      if !make_dir(dir) {
         tally.failed = tally.failed + 1
         println("error: cannot create " + dir)
       } else {
@@ -444,16 +476,31 @@ fn main {
     } else if arg == "--list" && i + 1 < args.length() {
       // A manifest of paths, one per line: large corpora overflow argv.
       i = i + 1
-      for line in read_text_file(args[i]).split("\n") {
+      let manifest = read_text_file(args[i])
+      if manifest.trim().length() == 0 {
+        println("FAIL unreadable or empty manifest: " + args[i])
+        set_exit_code(2)
+        return
+      }
+      for line in manifest.split("\n") {
         let path = line.trim().to_owned()
         if path.length() > 0 {
           files.push(path)
         }
       }
+    } else if arg.has_prefix("--") {
+      println("FAIL unknown option or missing value: " + arg)
+      set_exit_code(2)
+      return
     } else {
       files.push(arg)
     }
     i = i + 1
+  }
+  if option_error(gen_dir, bind, guest, guest_out) is Some(message) {
+    println("FAIL " + message)
+    set_exit_code(2)
+    return
   }
   if files.length() == 0 {
     println(

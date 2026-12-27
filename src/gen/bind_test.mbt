@@ -340,6 +340,9 @@ test "the stub never promises a call the guest cannot answer" {
   )
   assert_true(has_bind(stub.text, "def good("))
   assert_true(has_bind(bind.text, "def good("))
+  let batch = "def good_many(calls: Sequence[tuple[int]]) -> list[int]:"
+  assert_true(has_bind(stub.text, batch + " ..."))
+  assert_true(has_bind(bind.text, batch))
   // `T??` has no wire shape, so the planner refuses it. The stub used to keep
   // the declaration anyway, leaving a promise with no implementation behind.
   assert_false(has_bind(stub.text, "def ghost("))

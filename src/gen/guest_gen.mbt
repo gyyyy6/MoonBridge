@@ -152,10 +152,8 @@ fn collect_shapes(w : Wire, out : Array[Wire]) -> Unit {
       collect_shapes(k, out)
       collect_shapes(v, out)
     }
-    WRes(ok, err) => {
-      collect_shapes(ok, out)
-      collect_shapes(err, out)
-    }
+    // Err is rendered directly as a failure message, never encoded as a value.
+    WRes(ok, _) => collect_shapes(ok, out)
     WCall(params, ret) => {
       for p in params {
         collect_shapes(p, out)
@@ -198,7 +196,7 @@ fn used_packages(plan : Plan) -> Array[String] {
 fn note_wire_pkg(w : Wire, pkgs : Array[String]) -> Unit {
   match w {
     WHandle(t) => push_unique(pkgs, t.pkg)
-    WMaybe(inner) => note_wire_pkg(inner, pkgs)
+    WMaybe(inner) | WRes(inner, _) => note_wire_pkg(inner, pkgs)
     _ => ()
   }
 }
@@ -207,6 +205,16 @@ fn note_wire_pkg(w : Wire, pkgs : Array[String]) -> Unit {
 /// `@json`, from a package path, spelled the way the generated file sees it.
 fn guest_alias(pkg : String) -> String {
   @map.pkg_alias(pkg)
+}
+
+///|
+/// An Option value still occupies a positional slot. Only a named optional
+/// parameter can be omitted. Constructor field names are not call labels.
+fn is_optional_label(sym : Sym, i : Int32) -> Bool {
+  sym.kind != Ctor &&
+  is_maybe(sym.params[i]) &&
+  i < sym.labels.length() &&
+  sym.labels[i] != ""
 }
 
 ///|
@@ -221,9 +229,8 @@ fn call_leaf(sym : Sym, extra : Array[String]) -> String {
   let positional : Array[String] = []
   let mut i = 0
   while i < sym.params.length() {
-    match sym.params[i] {
-      WMaybe(_) => ()
-      _ => positional.push(call_arg(sym.params[i], arg_var(i)))
+    if !is_optional_label(sym, i) {
+      positional.push(call_arg(sym.params[i], arg_var(i)))
     }
     i = i + 1
   }
@@ -281,9 +288,8 @@ fn render_call(sym : Sym) -> String {
   let optionals : Array[Int32] = []
   let mut i = 0
   while i < sym.params.length() {
-    match sym.params[i] {
-      WMaybe(_) => optionals.push(i)
-      _ => ()
+    if is_optional_label(sym, i) {
+      optionals.push(i)
     }
     i = i + 1
   }
@@ -383,19 +389,27 @@ fn render_arm(sym : Sym) -> String {
         sb.write_string("      let value = " + call + "\n")
       }
       match sym.ret {
-        WRes(ok, _) =>
+        WRes(ok, _) => {
           // `Ok` is the value; `Err` is the exception Python would have raised
           // had the language had one. The wrapper is erased on purpose.
+          let arg = if is_maybe(ok) { "inner" } else { "Some(inner)" }
+          let success = "@abi.Ok(" + enc_name(ok) + "(" + arg + "))"
+          let encoded = if encoder_raises(ok) {
+            "try { " + success + " } catch { e => @abi.Failed(e.to_string()) }"
+          } else {
+            success
+          }
           sb.write_string(
             "      match value {\n" +
-            "        Ok(inner) => @abi.Ok(" +
-            enc_name(ok) +
-            "(Some(inner)))\n" +
+            "        Ok(inner) => " +
+            encoded +
+            "\n" +
             "        Err(error) => @abi.FailedAs(\"" +
             sym_error_type(sym) +
             "\", error.to_string())\n" +
             "      }\n",
           )
+        }
         _ => {
           // Every encoder takes a `T?`. A return that is already optional is
           // passed through; a plain one is wrapped, because MoonBit does not
@@ -462,15 +476,23 @@ fn render_setter_arm(sym : Sym, sb : StringBuilder) -> Unit {
     "        None => return @abi.Failed(\"" +
     sym.symbol +
     ": bad argument 1\")\n" +
-    "      }\n" +
-    "      let value = match " +
-    value_expr +
-    " {\n" +
-    "        Some(v) => v\n" +
-    "        None => return @abi.Failed(\"" +
-    sym.symbol +
-    ": bad argument 2\")\n" +
-    "      }\n" +
+    "      }\n",
+  )
+  if is_maybe(value_wire) {
+    sb.write_string("      let value = " + value_expr + "\n")
+  } else {
+    sb.write_string(
+      "      let value = match " +
+      value_expr +
+      " {\n" +
+      "        Some(v) => v\n" +
+      "        None => return @abi.Failed(\"" +
+      sym.symbol +
+      ": bad argument 2\")\n" +
+      "      }\n",
+    )
+  }
+  sb.write_string(
     "      match tables." +
     key +
     ".get(id) {\n" +
@@ -1118,6 +1140,11 @@ pub fn render_guest(plan : Plan) -> String {
 /// The count and the routing table: a release batch names a tag, and the tag
 /// picks the table. Without this, an id would be ambiguous between two tables.
 fn render_release(plan : Plan) -> String {
+  render_release_tables(plan) + render_release_pairs()
+}
+
+///|
+fn render_release_tables(plan : Plan) -> String {
   if plan.handles.length() == 0 {
     return "///|\nfn live_total() -> Int32 {\n  0\n}\n\n" +
       "///|\nfn release_tag(_tag : Int32, _id : Int32) -> Bool {\n  false\n}\n\n"
@@ -1150,33 +1177,36 @@ fn render_release(plan : Plan) -> String {
     )
   }
   sb.write_string("    _ => false\n  }\n}\n\n")
-  sb.write_string(
-    "///|\nfn release_pairs(items : Array[@abi.Value]) -> @abi.Status {\n" +
-    "  let mut released = 0\n" +
-    "  for item in items {\n" +
-    "    let pair = match item.as_list() {\n" +
-    "      Some(p) => p\n" +
-    "      None => return @abi.Failed(\"abi.release wants [tag, id] pairs\")\n" +
-    "    }\n" +
-    "    if pair.length() != 2 {\n" +
-    "      return @abi.Failed(\"abi.release wants [tag, id] pairs\")\n" +
-    "    }\n" +
-    "    let tag = match pair[0].as_int() {\n" +
-    "      Some(n) => n\n" +
-    "      None => return @abi.Failed(\"abi.release: the tag must be an int\")\n" +
-    "    }\n" +
-    "    let id = match pair[1].as_int() {\n" +
-    "      Some(n) => n\n" +
-    "      None => return @abi.Failed(\"abi.release: the id must be an int\")\n" +
-    "    }\n" +
-    "    if release_tag(tag, id) {\n" +
-    "      released = released + 1\n" +
-    "    }\n" +
-    "  }\n" +
-    "  @abi.Ok(@abi.Int(released))\n" +
-    "}\n\n",
-  )
   sb.to_string()
+}
+
+///|
+/// Even a scalar-only guest exposes abi.release through its dispatcher.
+fn render_release_pairs() -> String {
+  "///|\nfn release_pairs(items : Array[@abi.Value]) -> @abi.Status {\n" +
+  "  let mut released = 0\n" +
+  "  for item in items {\n" +
+  "    let pair = match item.as_list() {\n" +
+  "      Some(p) => p\n" +
+  "      None => return @abi.Failed(\"abi.release wants [tag, id] pairs\")\n" +
+  "    }\n" +
+  "    if pair.length() != 2 {\n" +
+  "      return @abi.Failed(\"abi.release wants [tag, id] pairs\")\n" +
+  "    }\n" +
+  "    let tag = match pair[0].as_int() {\n" +
+  "      Some(n) => n\n" +
+  "      None => return @abi.Failed(\"abi.release: the tag must be an int\")\n" +
+  "    }\n" +
+  "    let id = match pair[1].as_int() {\n" +
+  "      Some(n) => n\n" +
+  "      None => return @abi.Failed(\"abi.release: the id must be an int\")\n" +
+  "    }\n" +
+  "    if release_tag(tag, id) {\n" +
+  "      released = released + 1\n" +
+  "    }\n" +
+  "  }\n" +
+  "  @abi.Ok(@abi.Int(released))\n" +
+  "}\n\n"
 }
 
 ///|
