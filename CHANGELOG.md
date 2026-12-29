@@ -3,6 +3,14 @@
 本项目的开发按阶段推进（S0–S7），每个阶段有独立报告（`docs/`）与可复现命令。
 版本号遵循 mooncakes 发布版本；日期为提交日期。
 
+## [0.1.7] — 2026-12-29
+
+- 实例方法、字段和返回的句柄沿用对象所属的运行时。混用运行时、访问已关闭的对象和调用已关闭的运行时会抛出 `MoonStateError`。批量调用在执行前校验全部参数。
+- `Array[Int?]` 和 `Map[String, Int?]` 可编译、安装和批量往返。非法类型触发参数错误，合法的 `None` 和零值分别保留。
+- `with` 保留具体类型，`j.null` 按需构造，`ParseError.to_string()` 返回异常消息。可调用模块的存根移除了缺少实现的常量和异常实例方法。
+- 命令行拒绝空的包名列表和缺值选项。新增 [运行时回归](examples/check_runtime.py)、[单文件回归](examples/check_mylib.py)、guest 白盒测试、覆盖率报告以及 Linux、macOS、Windows 安装检查。
+- Windows、moonc `1.0.0-rc3`、Python 3.13 下，Wasm 188 项、JS 192 项和 5 组 CLI 集成测试通过。全量构建两次得到相同的 wheel，SHA-256 为 `30339170408f6b66ec2d731afe1aa0368bff54fd40a0b3a1a486445c547ba6f3`。上版交付物见 [v0.1.6](https://github.com/gyyyy6/MoonBridge/tree/v0.1.6)。
+
 ## [0.1.6] — 2026-12-27
 
 - 升级至 moonc `1.0.0-rc3+59b6157b9`，按同版 core 重新生成 guest 和全量 wheel，更新上游 NOTICE。新增 CLI 参数、退出码、写入失败和 guest 生成测试。

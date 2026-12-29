@@ -25,10 +25,10 @@ wheel 声明支持 Python 3.9+。本次复测使用 Windows 和 Python 3.13，�
 
 ## 0. 30 秒版本
 
-先进入仓库根目录，建一个干净的虚拟环境（见 [§1](#1-环境准备)），然后粘贴这三条命令：
+先进入仓库根目录，建一个干净的虚拟环境（见 [`1](#1-环境准备)），然后粘贴这三条命令：
 
 ```bash
-pip install ./dist/moonbridge-0.1.6-py3-none-any.whl
+pip install ./dist/moonbridge-0.1.7-py3-none-any.whl
 
 python -c "import moonbridge; moonbridge.install(); from moonbridge import moonbitlang__core__json as m; print('valid:', m.valid('[1, 2, 3]'))"
 
@@ -67,7 +67,7 @@ wheel 的元数据里写了 `Requires-Dist: wasmtime>=20`，`pip install` 时会
 
 > 想确认它确实装好了：`python -c "import wasmtime; print('ok')"`。
 > 只有当你处于离线环境、或 `pip` 被代理挡住时，才需要手动补一句
-> `pip install "wasmtime>=20"`（见 [§4 Q1](#q1modulenotfounderror-no-module-named-wasmtime)）。
+> `pip install "wasmtime>=20"`（见 [`4 Q1](#q1modulenotfounderror-no-module-named-wasmtime)）。
 
 ### 1.2 Python 3.9+
 
@@ -110,13 +110,13 @@ python -m pip --version
 
 激活成功后，命令行提示符前通常会出现 `(.venv)`。之后本文所有 `pip` / `python`
 都指这个环境里的那份。**用 `python -m pip ...`（而不是裸 `pip ...`）可以避免
-"pip 和 python 不是同一个解释器" 的问题**（见 [§4 Q3](#q3python-版本太低--pip-装到了别的解释器)）。
+"pip 和 python 不是同一个解释器" 的问题**（见 [`4 Q3](#q3python-版本太低--pip-装到了别的解释器)）。
 
 > 若 PowerShell 禁止激活脚本，可直接用 `.\.venv\Scripts\python.exe` 替代命令里的 `python`。
 
 ### 1.4 场景二额外需要：MoonBit CLI 与 Node.js
 
-只有当你想**自己生成绑定**（[§3](#3-场景二把自己的-moonbit-库变成-python-包开发者指南)）时才需要。
+只有当你想**自己生成绑定**（[`3](#3-场景二把自己的-moonbit-库变成-python-包开发者指南)）时才需要。
 按 [MoonBit 下载页](https://moonbitlang.com/download) 安装工具链。Windows 用户请在 Git Bash 中运行构建脚本。
 
 装完**重开终端**，验证：
@@ -134,7 +134,7 @@ git --version
 
 ## 2. 场景一：直接使用现成的 Python 包
 
-以仓库里自带的 `moonbridge-0.1.6-py3-none-any.whl` 为例。这个 wheel 内含
+以仓库里自带的 `moonbridge-0.1.7-py3-none-any.whl` 为例。这个 wheel 内含
 MoonBit 标准库 `json` / `builtin` / `lexbuf` 的绑定和一个回调测试包。
 
 ### 2.1 安装
@@ -142,17 +142,17 @@ MoonBit 标准库 `json` / `builtin` / `lexbuf` 的绑定和一个回调测试�
 在**仓库根目录**执行（`dist/` 里的 wheel 已经随仓库提供）：
 
 ```bash
-python -m pip install ./dist/moonbridge-0.1.6-py3-none-any.whl
+python -m pip install ./dist/moonbridge-0.1.7-py3-none-any.whl
 ```
 
 首次安装会从 PyPI 拉取 `wasmtime`，所以需要联网一次。典型输出：
 
 ```text
-Processing ./dist/moonbridge-0.1.6-py3-none-any.whl
-Collecting wasmtime>=20 (from moonbridge==0.1.6)
+Processing ./dist/moonbridge-0.1.7-py3-none-any.whl
+Collecting wasmtime>=20 (from moonbridge==0.1.7)
   Downloading wasmtime-50.0.1-py3-none-win_amd64.whl (8.0 MB)
 Installing collected packages: wasmtime, moonbridge
-Successfully installed moonbridge-0.1.6 wasmtime-50.0.1
+Successfully installed moonbridge-0.1.7 wasmtime-50.0.1
 ```
 
 验证装到了哪：
@@ -182,7 +182,7 @@ print(mjson.valid('[1, 2, 3]'))     # 调用 MoonBit 标准库 json 的函数
 **`moonbridge.install()` 做了什么？** 它读取 wheel 里自带的 `_guest.wasm` 并启动，
 把它设成之后所有生成模块默认调用的对象。使用 `__file__` 定位，所以你**不用**
 传 wasm 路径、不用设环境变量。每个 Python 进程调用一次即可；忘了调用会报
-`MoonStateError`（见 [§4 Q2](#q2moonstateerror-no-moonbridge-runtime-is-installed)）。
+`MoonStateError`（见 [`4 Q2](#q2moonstateerror-no-moonbridge-runtime-is-installed)）。
 
 **模块名怎么来的？** MoonBit 的包名用 `/` 分隔，Python 模块名用 `__` 替换：
 
@@ -287,7 +287,7 @@ python -m mypy --strict check.py
 ```
 
 > 如果 mypy 说找不到 `moonbridge` 的类型信息，几乎都是"装 wheel 的 venv" 和
-> "跑 mypy 的 venv" 不是同一个，见 [§4 Q5](#q5mypy-报找不到-moonbridge-的类型存根)。
+> "跑 mypy 的 venv" 不是同一个，见 [`4 Q5](#q5mypy-报找不到-moonbridge-的类型存根)。
 
 ### 2.6 批量调用：把 N 次调用压成 1 次跨越
 
@@ -354,7 +354,7 @@ else
   source _scratch/venv-library/bin/activate
 fi
 bash scripts/library.sh examples/mylib.mbt
-python -m pip install ./dist/custom/moonbridge-0.1.6+local-py3-none-any.whl
+python -m pip install ./dist/custom/moonbridge-0.1.7+local-py3-none-any.whl
 python -I examples/check_mylib.py
 ```
 
@@ -370,6 +370,8 @@ host, runtime = moonbridge.install()
 try:
     print(my.add(2, 40))                           # 42
     print(my.greet("Python"))                      # Hello, Python!
+    print(my.echo_array([None, 0, -7]))             # [None, 0, -7]
+    print(my.echo_map({"empty": None, "n": 0}))     # {"empty": None, "n": 0}
     print(my.echo_optional_many([(None,), (0,)]))  # [None, 0]
     try:
         my.nonnegative(-1)
@@ -380,9 +382,11 @@ finally:
     host.close()
 ```
 
+`Int?` 接受整数和 `None`。给 `echo_optional`、`echo_array` 的元素或 `echo_map` 的值传入字符串、布尔值或小数，会抛出 `MoonError`。`Int??` 仍不在支持范围内。
+
 ### 3.3 换成自己的函数
 
-把一个可独立编译的文件传给 `bash scripts/library.sh path/to/library.mbt`。用 `pub fn` 公开函数。包名固定为 `gyyyy6/moonbridge/mylib`，Python 导入名与上例相同。重新构建后用 `python -m pip install --force-reinstall --no-deps ./dist/custom/moonbridge-0.1.6+local-py3-none-any.whl` 更新已装过依赖的环境。
+把一个可独立编译的文件传给 `bash scripts/library.sh path/to/library.mbt`。用 `pub fn` 公开函数。包名固定为 `gyyyy6/moonbridge/mylib`，Python 导入名与上例相同。重新构建后用 `python -m pip install --force-reinstall --no-deps ./dist/custom/moonbridge-0.1.7+local-py3-none-any.whl` 更新已装过依赖的环境。
 
 - 这条命令只接收单个无需额外导入的源文件。多包工程需要自行配置依赖、准备各包的 `.mbti`，再参考 [e2e.sh](../scripts/e2e.sh) 的 `--bind`、`--guest` 和 `--guest-out` 参数生成绑定。
 - 检查日志里的 `guest: symbols=` 和 `skipped`。泛型函数、异步函数、嵌套可选值等可能被跳过。生成的签名可在 `dist/custom/project/moonbridge/gyyyy6__moonbridge__mylib.pyi` 查看。
@@ -432,6 +436,8 @@ import moonbridge
 moonbridge.install()          # 只要一次，放在 import 之后、第一次调用之前
 ```
 
+重复调用 `install()` 或 `set_default()` 会切换自由函数和构造器使用的默认运行时。已有对象的方法和字段仍由创建它的运行时处理。跨运行时混传对象会触发 `MoonStateError`，容器和批量调用同样检查。每次访问 `j.null` 都会在当前运行时创建一个独立的 JSON 句柄，建议使用 `with j.null as doc:`。捕获 `j.ParseError` 后可以用 `str(exc)` 或 `exc.to_string()` 读取消息。
+
 同一个异常也会在你对已经 `close()` 的对象继续调用时出现，此时改为在
 `with ... as ...:` 块内使用它，或重新创建对象。
 
@@ -451,14 +457,14 @@ moonbridge.install()          # 只要一次，放在 import 之后、第一次�
 python --version                       # 必须 >= 3.9
 python -m pip --version                # 确认 pip 属于同一个 python
 python -c "import sys; print(sys.executable)"   # 看清当前解释器绝对路径
-python -m pip install --force-reinstall ./dist/moonbridge-0.1.6-py3-none-any.whl
+python -m pip install --force-reinstall ./dist/moonbridge-0.1.7-py3-none-any.whl
 ```
 
 **始终用 `python -m pip ...` 而不是裸 `pip ...`**，就能避免装错环境。
 
 ---
 
-### Q4：`pip` 说找不到 `dist/moonbridge-0.1.6-py3-none-any.whl`
+### Q4：`pip` 说找不到 `dist/moonbridge-0.1.7-py3-none-any.whl`
 
 **原因**：不在仓库根目录；或用了早期克隆（旧版本的仓库没有把 wheel 纳入版本库）。
 
@@ -466,8 +472,8 @@ python -m pip install --force-reinstall ./dist/moonbridge-0.1.6-py3-none-any.whl
 
 ```bash
 cd MoonBridge                          # 回到仓库根目录
-ls -l dist/moonbridge-0.1.6-py3-none-any.whl     # 确认文件在
-python -m pip install ./dist/moonbridge-0.1.6-py3-none-any.whl
+ls -l dist/moonbridge-0.1.7-py3-none-any.whl     # 确认文件在
+python -m pip install ./dist/moonbridge-0.1.7-py3-none-any.whl
 ```
 
 如果你是 2026-11 之前克隆的仓库，先 `git pull` 更新；wheel 是随仓库一起提交的。
@@ -486,7 +492,7 @@ python -m pip install ./dist/moonbridge-0.1.6-py3-none-any.whl
 **解法**：
 
 ```bash
-python -m pip install --force-reinstall ./dist/moonbridge-0.1.6-py3-none-any.whl
+python -m pip install --force-reinstall ./dist/moonbridge-0.1.7-py3-none-any.whl
 python -m pip install mypy
 python -m mypy --version                      # 注意要用同一个 python -m
 python -c "import moonbridge, pathlib; print(pathlib.Path(moonbridge.__file__).parent / 'py.typed')"
@@ -514,12 +520,12 @@ python -m mypy --strict your_script.py
 
 | 想做什么 | 命令 |
 | --- | --- |
-| 安装 | `python -m pip install ./dist/moonbridge-0.1.6-py3-none-any.whl` |
+| 安装 | `python -m pip install ./dist/moonbridge-0.1.7-py3-none-any.whl` |
 | 初始化 | `moonbridge.install()`（每个进程一次） |
 | 导入某个 MoonBit 包 | `from moonbridge import moonbitlang__core__json as mjson` |
 | 跑 19 项自检 | `python scripts/wheel_smoke.py` |
 | 类型检查 | `python -m mypy --strict your_script.py` |
-| 重装（升级/修复） | `python -m pip install --force-reinstall ./dist/moonbridge-0.1.6-py3-none-any.whl` |
+| 重装（升级/修复） | `python -m pip install --force-reinstall ./dist/moonbridge-0.1.7-py3-none-any.whl` |
 
 ### 5.2 API 速查
 
