@@ -21,10 +21,8 @@
 ///|
 /// The MoonBit type of a decoded value, including the `?` of an optional one.
 ///
-/// This is the type a decoder yields *before* the failure `?` is added, which
-/// is why `Option` nests here and not in the helper's name: `Array[Int?]` has
-/// elements of type `Int?`, and each element is decoded by the `Int` helper
-/// that already returns `Int?`.
+/// The outer option added by a decoder represents failure independently
+/// of a nullable payload, including elements inside arrays and maps.
 fn val_ty(w : Wire) -> String {
   match w {
     WInt => "Int"
@@ -48,12 +46,9 @@ fn val_ty(w : Wire) -> String {
 }
 
 ///|
-/// The name of the decoder for a shape. An optional one reuses the inner
-/// decoder, because that decoder already answers with `T?` — `null` and "the
-/// caller left it out" are the same thing on the wire.
+/// Optional inputs need an outer option for decoding failure.
 fn dec_name(w : Wire) -> String {
   match w {
-    WMaybe(inner) => dec_name(inner)
     // A `StringView` arrives as a `String`: the host has no way to hand over a
     // borrowed view, so both shapes read through one decoder.
     WStrView => "dec_str"
@@ -62,7 +57,7 @@ fn dec_name(w : Wire) -> String {
 }
 
 ///|
-/// The name of the encoder for a shape, with the same `Option` collapse: an
+/// The name of the encoder for a shape, with optional payloads shared: an
 /// encoder already takes a `T?`.
 fn enc_name(w : Wire) -> String {
   match w {
@@ -147,7 +142,7 @@ fn collect_shapes(w : Wire, out : Array[Wire]) -> Unit {
   push_unique(out, normalized)
   match w {
     WMaybe(inner) => collect_shapes(inner, out)
-    WArr(inner) => collect_shapes(inner, out)
+    WArr(inner) | WArrView(inner) => collect_shapes(inner, out)
     WMap(k, v) => {
       collect_shapes(k, out)
       collect_shapes(v, out)
@@ -336,35 +331,27 @@ fn render_arm(sym : Sym) -> String {
   match sym.kind {
     Setter => render_setter_arm(sym, sb)
     _ => {
-      // Arguments. A required one is unwrapped here, because a missing
-      // argument is a protocol failure with a symbol name in it. An optional
-      // one is passed through: `null` *is* the absent argument, so there is
-      // nothing to fail on.
+      // Every decoder returns None only on failure, including optional inputs.
       let mut i = 0
       while i < sym.params.length() {
         let w = sym.params[i]
         match arg_expr(w, i.to_string()) {
           None => ()
           Some(expr) =>
-            match w {
-              WMaybe(_) =>
-                sb.write_string("      let " + arg_var(i) + " = " + expr + "\n")
-              _ =>
-                sb.write_string(
-                  "      let " +
-                  arg_var(i) +
-                  " = match " +
-                  expr +
-                  " {\n" +
-                  "        Some(v) => v\n" +
-                  "        None => return @abi.Failed(\"" +
-                  sym.symbol +
-                  ": bad argument " +
-                  (i + 1).to_string() +
-                  "\")\n" +
-                  "      }\n",
-                )
-            }
+            sb.write_string(
+              "      let " +
+              arg_var(i) +
+              " = match " +
+              expr +
+              " {\n" +
+              "        Some(v) => v\n" +
+              "        None => return @abi.Failed(\"" +
+              sym.symbol +
+              ": bad argument " +
+              (i + 1).to_string() +
+              "\")\n" +
+              "      }\n",
+            )
         }
         i = i + 1
       }
@@ -478,20 +465,16 @@ fn render_setter_arm(sym : Sym, sb : StringBuilder) -> Unit {
     ": bad argument 1\")\n" +
     "      }\n",
   )
-  if is_maybe(value_wire) {
-    sb.write_string("      let value = " + value_expr + "\n")
-  } else {
-    sb.write_string(
-      "      let value = match " +
-      value_expr +
-      " {\n" +
-      "        Some(v) => v\n" +
-      "        None => return @abi.Failed(\"" +
-      sym.symbol +
-      ": bad argument 2\")\n" +
-      "      }\n",
-    )
-  }
+  sb.write_string(
+    "      let value = match " +
+    value_expr +
+    " {\n" +
+    "        Some(v) => v\n" +
+    "        None => return @abi.Failed(\"" +
+    sym.symbol +
+    ": bad argument 2\")\n" +
+    "      }\n",
+  )
   sb.write_string(
     "      match tables." +
     key +
@@ -522,10 +505,20 @@ fn render_setter_arm(sym : Sym, sb : StringBuilder) -> Unit {
 /// collected up front, so a shape shared by two symbols is written once.
 fn emit_dec_helper(sb : StringBuilder, w : Wire) -> Unit {
   match w {
-    // An `Option` is read by the payload's decoder, which already answers with a
-    // `T?`. Delegating keeps this function total even if a caller passes a
-    // wrapper that the emission loop did not unwrap.
-    WMaybe(inner) => emit_dec_helper(sb, inner)
+    WMaybe(inner) =>
+      sb.write_string(
+        "///|\nfn " +
+        dec_name(w) +
+        "(v : @abi.Value?) -> (" +
+        val_ty(w) +
+        ")? {\n" +
+        "  match v {\n" +
+        "    None | Some(@abi.Null) => Some(None)\n" +
+        "    Some(_) => " +
+        dec_name(inner) +
+        "(v).map(fn(x) { Some(x) })\n" +
+        "  }\n}\n\n",
+      )
     WUnit => ()
     WInt =>
       sb.write_string(
@@ -685,7 +678,8 @@ fn callback_decoder(w : Wire) -> String {
     // A function *type* names no parameters; only the closure that
     // implements it does.
     types.push(val_ty(p))
-    encoded.push(enc_name(p) + "(Some(" + name + "))")
+    let input = if is_maybe(p) { name } else { "Some(" + name + ")" }
+    encoded.push(enc_name(p) + "(" + input + ")")
     applied.push(name)
     i = i + 1
   }
@@ -697,14 +691,12 @@ fn callback_decoder(w : Wire) -> String {
   let body = if ret == WUnit {
     "    invoke_callback(id, " + call_args + ")\n    ()"
   } else if is_maybe(ret) {
-    // The decoder already answers with a `T?`, which is exactly what an
-    // optional callback returns — unwrapping it would lose the `None`.
     "    match invoke_callback(id, " +
     call_args +
     ") {\n" +
     "      Some(v) => " +
     dec_name(ret) +
-    "(Some(v))\n" +
+    "(Some(v)).unwrap_or(None)\n" +
     "      None => None\n" +
     "    }"
   } else {
@@ -1097,11 +1089,7 @@ pub fn render_guest(plan : Plan) -> String {
     let name = dec_name(w)
     if !dec_written.contains(name) {
       dec_written.push(name)
-      // `Option[T]` decodes and encodes with the `T` helper, so the shape that
-      // has to be written is the payload, not the wrapper. Emitting the wrapper
-      // would claim the name and then write nothing, and the `T` that follows
-      // in `args_used` would be skipped as a duplicate.
-      emit_dec_helper(sb, base_wire(w))
+      emit_dec_helper(sb, w)
     }
   }
   let enc_written : Array[String] = []

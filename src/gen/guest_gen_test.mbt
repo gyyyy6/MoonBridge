@@ -39,3 +39,16 @@ test "a guest with objects has release routing and callback bindings" {
   assert_true(has_bind(manifest, "moonbitlang/core/ref"))
   assert_true(has_bind(manifest, "export-memory-name"))
 }
+
+///|
+test "a nullable element distinguishes absence from a malformed payload" {
+  let pkg = @mbti.parse(
+    "package \"acme/demo\"\n\npub fn echo(Array[Int?], Map[String, Int?]) -> Int?\n",
+  )
+  let plan = @gen.Plan::build(@map.World::build([pkg]), [pkg], [pkg.name])
+  let guest = @gen.render_guest(plan)
+  assert_eq(guest.split("fn dec_opt_int(").count(), 2)
+  assert_true(has_bind(guest, "None | Some(@abi.Null) => Some(None)"))
+  assert_true(has_bind(guest, "dec_opt_int(Some(item))"))
+  assert_true(has_bind(guest, "dec_opt_int(Some(raw_value))"))
+}

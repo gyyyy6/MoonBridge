@@ -21,3 +21,13 @@ pub fn nonnegative(value : Int) -> Result[Int, String] {
     Ok(value)
   }
 }
+
+///|
+pub fn echo_array(values : Array[Int?]) -> Array[Int?] {
+  values
+}
+
+///|
+pub fn echo_map(values : Map[String, Int?]) -> Map[String, Int?] {
+  values
+}

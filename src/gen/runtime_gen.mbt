@@ -97,17 +97,17 @@ pub fn render_codec() -> String {
     #|    return bytes(out)
     #|
     #|
-    #|def dump_args(args: Sequence[object]) -> bytes:
+    #|def dump_args(args: Sequence[object], owner: object | None = None) -> bytes:
     #|    """Encodes a call's argument list as one list value."""
     #|    out = bytearray()
     #|    out.append(TAG_LIST)
     #|    _varint(out, len(args))
     #|    for item in args:
-    #|        _dump(item, out)
+    #|        _dump(item, out, owner)
     #|    return bytes(out)
     #|
     #|
-    #|def dump_status_ok(value: object) -> bytes:
+    #|def dump_status_ok(value: object, owner: object | None = None) -> bytes:
     #|    """Encodes a successful response frame around one value.
     #|
     #|    Used by the callback channel: the guest reads a callback's answer with
@@ -116,11 +116,11 @@ pub fn render_codec() -> String {
     #|    """
     #|    out = bytearray()
     #|    out.append(STATUS_OK)
-    #|    _dump(value, out)
+    #|    _dump(value, out, owner)
     #|    return bytes(out)
     #|
     #|
-    #|def _dump(value: object, out: bytearray) -> None:
+    #|def _dump(value: object, out: bytearray, owner: object | None = None) -> None:
     #|    if value is None:
     #|        out.append(TAG_NULL)
     #|        return
@@ -160,21 +160,24 @@ pub fn render_codec() -> String {
     #|        out.append(TAG_LIST)
     #|        _varint(out, len(value))
     #|        for item in value:
-    #|            _dump(item, out)
+    #|            _dump(item, out, owner)
     #|        return
     #|    if isinstance(value, dict):
     #|        out.append(TAG_MAP)
     #|        _varint(out, len(value))
     #|        for key, item in value.items():
-    #|            _dump(key, out)
-    #|            _dump(item, out)
+    #|            _dump(key, out, owner)
+    #|            _dump(item, out, owner)
     #|        return
-    #|    # A generated handle class carries its id and nothing else; duck typing
-    #|    # keeps this module free of a circular import of the runtime.
-    #|    handle = getattr(value, "_handle", None)
-    #|    if isinstance(handle, int):
+    #|    # Import lazily because the runtime imports this codec.
+    #|    from ._runtime import MoonObject, MoonStateError
+    #|
+    #|    if isinstance(value, MoonObject):
+    #|        runtime = value._owner()
+    #|        if owner is not None and runtime is not owner:
+    #|            raise MoonStateError("object belongs to a different runtime")
     #|        out.append(TAG_HANDLE)
-    #|        _varint(out, handle)
+    #|        _varint(out, value.handle_id)
     #|        return
     #|    raise TypeError(
     #|        f"cannot encode {type(value).__name__} across the MoonBit boundary"
@@ -347,6 +350,10 @@ pub fn render_runtime() -> String {
     #|        super().__init__(message)
     #|        self.message = message
     #|
+    #|    def to_string(self) -> str:
+    #|        """Return the message carried by the failure frame."""
+    #|        return self.message
+    #|
     #|
     #|class MoonPanic(MoonError):
     #|    """The guest hit a state it does not handle."""
@@ -477,7 +484,14 @@ pub fn render_runtime() -> String {
     #|        if runtime is not None:
     #|            runtime.release_now(handle, self._type_id)
     #|
-    #|    def __enter__(self) -> MoonObject:
+    #|    def _owner(self) -> Runtime:
+    #|        if self._handle == 0 or self._runtime is None:
+    #|            raise MoonStateError("object is closed or unbound")
+    #|        self._runtime._ensure_open()
+    #|        return self._runtime
+    #|
+    #|    def __enter__(self: T) -> T:
+    #|        self._owner()
     #|        return self
     #|
     #|    def __exit__(self, *exc: object) -> None:
@@ -535,11 +549,17 @@ pub fn render_runtime() -> String {
     #|        #: failure a leak test must never see.
     #|        self.dropped = 0
     #|
+    #|    def _ensure_open(self) -> None:
+    #|        if self._closed:
+    #|            raise MoonStateError("runtime is closed")
+    #|
     #|    def request(self, symbol: str, args: list[object]) -> Any:
     #|        """Sends one call and returns its decoded payload."""
+    #|        self._ensure_open()
+    #|        frame = _codec.dump_args(args, self)
     #|        self.calls += 1
     #|        self.crossings += 1
-    #|        response = self._call(symbol, _codec.dump_args(args))
+    #|        response = self._call(symbol, frame)
     #|        status, value = _codec.load_status(response)
     #|        if status == _codec.STATUS_OK:
     #|            return value
@@ -566,23 +586,18 @@ pub fn render_runtime() -> String {
     #|        handle the batch produced, including ones *after* the failure —
     #|        otherwise fail fast would leak exactly those.
     #|        """
+    #|        self._ensure_open()
     #|        if not args_list:
     #|            return []
-    #|        self.calls += len(args_list)
+    #|        # Validate the entire batch before a fallback host executes any call.
+    #|        frames = [(symbol, _codec.dump_args(args, self)) for args in args_list]
+    #|        self.calls += len(frames)
     #|        if self._call_batch is None:
-    #|            self.crossings += len(args_list)
-    #|            responses = [
-    #|                self._call(symbol, _codec.dump_args(list(args)))
-    #|                for args in args_list
-    #|            ]
+    #|            self.crossings += len(frames)
+    #|            responses = [self._call(name, frame) for name, frame in frames]
     #|        else:
     #|            self.crossings += 1
-    #|            responses = self._call_batch(
-    #|                [
-    #|                    (symbol, _codec.dump_args(list(args)))
-    #|                    for args in args_list
-    #|                ]
-    #|            )
+    #|            responses = self._call_batch(frames)
     #|        values: list[Any] = []
     #|        error: MoonError | None = None
     #|        for response in responses:
@@ -606,6 +621,7 @@ pub fn render_runtime() -> String {
     #|        MoonBit value on the other side, because the guest compares and
     #|        stores callbacks like any other value.
     #|        """
+    #|        self._ensure_open()
     #|        key = id(fn)
     #|        found = self._callback_id.get(key)
     #|        if found is not None:
@@ -619,6 +635,7 @@ pub fn render_runtime() -> String {
     #|
     #|    def invoke(self, cb_id: int, args: list[object]) -> Any:
     #|        """Runs a callback the guest asked for."""
+    #|        self._ensure_open()
     #|        fn = self._callbacks.get(cb_id)
     #|        if fn is None:
     #|            raise MoonStateError(f"callback {cb_id} is not registered")
@@ -665,17 +682,23 @@ pub fn render_runtime() -> String {
     #|            return
     #|        self.flush()
     #|        self._closed = True
+    #|        self._callbacks.clear()
+    #|        self._callback_id.clear()
     #|
     #|    def __enter__(self) -> Runtime:
+    #|        self._ensure_open()
     #|        return self
     #|
     #|    def __exit__(self, *exc: object) -> None:
     #|        self.close()
     #|
     #|
-    #|def wrap(cls: type[T], handle: int) -> T:
+    #|def wrap(cls: type[T], handle: int, runtime: Runtime) -> T:
     #|    """Builds the declared class around a handle the guest just returned."""
-    #|    return cls(handle, default())
+    #|    # Struct constructors allocate a new guest object. Adopt this one directly.
+    #|    obj = cls.__new__(cls)
+    #|    MoonObject.__init__(obj, handle, runtime)
+    #|    return obj
     #|
     #|
     #|_default: Runtime | None = None
@@ -897,7 +920,7 @@ pub fn render_host() -> String {
     #|        try:
     #|            args = _codec.load(frame)
     #|            result = self._runtime.invoke(int(cb_id), args)
-    #|            answer = _codec.dump_status_ok(result)
+    #|            answer = _codec.dump_status_ok(result, self._runtime)
     #|        except BaseException as error:  # noqa: BLE001 - carried, not swallowed
     #|            self._callback_error = error
     #|            return 0
@@ -916,7 +939,9 @@ pub fn render_host() -> String {
     #|        return self._memory.data_len(self._store)
     #|
     #|    def close(self) -> None:
-    #|        """Drops the instance. The guest's handles die with it."""
+    #|        """Stop accepting calls through this host's runtime."""
+    #|        if self._runtime is not None:
+    #|            self._runtime.close()
     #|
     #|    def __enter__(self) -> WasmHost:
     #|        return self

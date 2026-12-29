@@ -109,7 +109,7 @@ test "a method passes its receiver and names the declaring package" {
     has_bind(
       stub.text,
       "    def norm(self, /) -> float:\n" +
-      "        return cast(float, _runtime.default().request(\"acme/core::Point::norm\", [self]))",
+      "        return cast(float, self._owner().request(\"acme/core::Point::norm\", [self]))",
     ),
   )
 }
@@ -130,7 +130,7 @@ test "an associated function is static and returns a wrapped handle" {
   assert_true(
     has_bind(
       stub.text,
-      "        return _runtime.wrap(Point, _runtime.default().request(\"acme/core::Point::Point\", [x]))",
+      "        return _runtime.wrap(Point, _rt.request(\"acme/core::Point::Point\", [x]), _rt)",
     ),
   )
 }
@@ -152,7 +152,8 @@ test "a struct is constructed and read through the guest" {
     has_bind(
       stub.text,
       "def __init__(self, x: int, y: float) -> None:\n" +
-      "        super().__init__(cast(int, _runtime.default().request(\"acme/core::Point::__new__\", [x, y])), _runtime.default())",
+      "        _rt = _runtime.default()\n" +
+      "        super().__init__(cast(int, _rt.request(\"acme/core::Point::__new__\", [x, y])), _rt)",
     ),
   )
   // Reads and writes go through generated getter and setter symbols; a field
@@ -162,7 +163,7 @@ test "a struct is constructed and read through the guest" {
       stub.text,
       "    @property\n" +
       "    def x(self) -> int:\n" +
-      "        return cast(int, _runtime.default().request(\"acme/core::Point::__get_x\", [self]))",
+      "        return cast(int, self._owner().request(\"acme/core::Point::__get_x\", [self]))",
     ),
   )
   assert_true(
@@ -216,7 +217,8 @@ test "a cross-package handle is wrapped in the class its own module defines" {
       stub.text,
       "def make(n: int, /) -> _acme__base.Gadget:\n" +
       "    from . import acme__base as _acme__base\n" +
-      "    return _runtime.wrap(_acme__base.Gadget, _runtime.default().request(\"acme/ext::make\", [n]))",
+      "    _rt = _runtime.default()\n" +
+      "    return _runtime.wrap(_acme__base.Gadget, _rt.request(\"acme/ext::make\", [n]), _rt)",
     ),
   )
 }
@@ -347,4 +349,35 @@ test "the stub never promises a call the guest cannot answer" {
   // the declaration anyway, leaving a promise with no implementation behind.
   assert_false(has_bind(stub.text, "def ghost("))
   assert_false(has_bind(bind.text, "def ghost("))
+}
+
+///|
+test "bindings do not promise module values with no implementation" {
+  let pkg = @mbti.parse(
+    "package \"acme/core\"\n\npub let origin : Int\n\npub const MAX_DIM : Int = 1024\n",
+  )
+  let world = @map.World::build([pkg])
+  let opts = @gen.GenOptions::standard()
+  let plan = @gen.Plan::build(world, [pkg], [pkg.name])
+  let stub = @gen.generate_with_plan(Some(world), pkg, Some(plan), opts)
+  assert_false(has_bind(stub.text, "origin:"))
+  assert_false(has_bind(stub.text, "MAX_DIM:"))
+  let types = @gen.generate_with_plan(
+    Some(world),
+    pkg,
+    Some(@gen.Plan::empty()),
+    opts,
+  )
+  assert_true(has_bind(types.text, "origin: int"))
+  assert_true(has_bind(types.text, "MAX_DIM: int"))
+}
+
+///|
+test "a failure frame is a Python exception without a receiver handle" {
+  let stub = bind_of(
+    "package \"acme/core\"\n\npub suberror Fail {\n  Fail(String)\n}\n\npub fn Fail::equal(Self, Self) -> Bool\n",
+  )
+  assert_true(has_bind(stub.text, "class Fail(_runtime.MoonError)"))
+  assert_false(has_bind(stub.text, "def equal("))
+  assert_false(has_bind(stub.text, "moon_type_id"))
 }

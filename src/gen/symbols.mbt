@@ -769,6 +769,10 @@ fn Builder::func_decl(self : Builder, pkg : String, f : @mbti.FuncDecl) -> Unit 
   let mut rest = f.params
   match f.receiver {
     Some(r) => {
+      // Error frames carry a message, never a guest handle.
+      if self.world.is_suberror(pkg, r) {
+        return self.skip("error-receiver")
+      }
       let slot = match self.resolve_handle(pkg, r) {
         Some(t) => t
         None =>

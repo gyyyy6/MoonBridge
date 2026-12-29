@@ -338,6 +338,14 @@ fn Emitter::typevar(self : Emitter, raw : String) -> String {
 }
 
 ///|
+fn Emitter::type_only(self : Emitter) -> Bool {
+  match self.plan {
+    Some(plan) => self.output == Stub && !plan.guest.contains(self.pkg_name)
+    None => self.output == Stub
+  }
+}
+
+///|
 fn Emitter::decl(self : Emitter, decl : @mbti.Decl) -> Unit {
   match decl {
     @mbti.Decl::Struct(s) =>
@@ -387,7 +395,23 @@ fn Emitter::decl(self : Emitter, decl : @mbti.Decl) -> Unit {
           }
       }
     @mbti.Decl::Value(v) =>
-      if self.claim(@map.stub_name(v.name)) {
+      // JSON null is a guest handle. Resolve it lazily so importing the
+      // module needs no runtime and each access owns a fresh handle.
+      if self.pkg_name == "moonbitlang/core/json" &&
+        v.name == "null" &&
+        self.has_symbol(self.pkg_name + "::Json::null") {
+        if self.output == Bind {
+          self.blocks.push(
+            "def __getattr__(name: str) -> Json:\n" +
+            "    if name == \"null\":\n" +
+            "        return Json.null()\n" +
+            "    raise AttributeError(name)",
+          )
+        } else {
+          self.blocks.push("null: Json")
+        }
+        self.func_count = self.func_count + 1
+      } else if self.type_only() && self.claim(@map.stub_name(v.name)) {
         let scoped = self.mapper.for_decl([], None)
         let ty = scoped.map(v.ty)
         self.note_type(ty)
@@ -395,7 +419,7 @@ fn Emitter::decl(self : Emitter, decl : @mbti.Decl) -> Unit {
         self.func_count = self.func_count + 1
       }
     @mbti.Decl::Const(c) =>
-      if self.claim(@map.stub_name(c.name)) {
+      if self.type_only() && self.claim(@map.stub_name(c.name)) {
         let scoped = self.mapper.for_decl([], None)
         let ty = scoped.map(c.ty)
         self.note_type(ty)
@@ -643,15 +667,19 @@ fn Emitter::finish(
   sig : Sig,
   symbol : String,
   indent : String,
+  instance : Bool,
 ) -> String {
   match self.output {
     Stub => sig.text + ": ..."
     Bind => {
       let ret = sig.ret
-      let call = "_runtime.default().request(\"" +
+      let owner = if instance { "self._owner()" } else { "_runtime.default()" }
+      let runtime = if ret is @map.PyHandle(_, _) { "_rt" } else { owner }
+      let call = runtime +
+        ".request(\"" +
         symbol +
         "\", [" +
-        join(self.call_args(symbol, sig.names), ", ") +
+        join(self.call_args(symbol, sig.names, runtime), ", ") +
         "])"
       let body : Array[String] = []
       match ret {
@@ -668,7 +696,8 @@ fn Emitter::finish(
             Some(line) => body.push(line)
             None => ()
           }
-          body.push("return _runtime.wrap(" + name + ", " + call + ")")
+          body.push("_rt = " + owner)
+          body.push("return _runtime.wrap(" + name + ", " + call + ", _rt)")
         }
         _ => {
           // `request` is typed `Any`, and a strict checker rejects returning
@@ -771,7 +800,7 @@ fn Emitter::render_many(
         Some(line) => prelude = "    " + line + "\n"
         None => ()
       }
-      "lambda h: _runtime.wrap(" + cls + ", h)"
+      "lambda h: _runtime.wrap(" + cls + ", h, _rt)"
     }
     _ => "None"
   }
@@ -781,9 +810,10 @@ fn Emitter::render_many(
   name +
   "` once per tuple in one crossing.\"\"\"\n" +
   prelude +
+  "    _rt = _runtime.default()\n" +
   "    return cast(" +
   list_ty +
-  ", _runtime.default().request_many(\"" +
+  ", _rt.request_many(\"" +
   symbol +
   "\", calls, " +
   wrap +
@@ -834,7 +864,7 @@ fn Emitter::render_func(
         self.skipped = self.skipped + 1
         return None
       }
-      let rendered = self.finish(sig, symbol, "        ")
+      let rendered = self.finish(sig, symbol, "        ", has_receiver)
       if has_receiver {
         Some("    " + rendered)
       } else {
@@ -855,7 +885,7 @@ fn Emitter::render_func(
       }
       if self.claim(name) {
         let sig = self.signature(name, false, scoped, f.generics, f.params, ret)
-        let single = self.finish(sig, symbol, "    ")
+        let single = self.finish(sig, symbol, "    ", false)
         // A batch companion is only meaningful for a bound module, needs at
         // least one argument tuple to be worth a crossing, and must agree
         // with what the planner actually put behind the symbol.
@@ -948,7 +978,7 @@ fn Emitter::render_struct(self : Emitter, s : @mbti.StructDecl) -> String? {
           //
           // A constructor symbol only exists when every field is named, so the
           // Python parameter names are the field names in order.
-          let call = "_runtime.default().request(\"" +
+          let call = "_rt.request(\"" +
             ctor +
             "\", [" +
             join(field_names, ", ") +
@@ -958,10 +988,11 @@ fn Emitter::render_struct(self : Emitter, s : @mbti.StructDecl) -> String? {
             "    def __init__(" +
             join(ctor_params, ", ") +
             ") -> None:\n" +
+            "        _rt = _runtime.default()\n" +
             "        super().__init__(" +
             "cast(int, " +
             call +
-            "), _runtime.default())",
+            "), _rt)",
           )
         } else {
           self.skipped = self.skipped + 1
@@ -1018,6 +1049,7 @@ fn Emitter::render_struct(self : Emitter, s : @mbti.StructDecl) -> String? {
               },
               getter,
               "        ",
+              true,
             ),
           )
         } else {
@@ -1041,6 +1073,7 @@ fn Emitter::render_struct(self : Emitter, s : @mbti.StructDecl) -> String? {
                 },
                 setter,
                 "        ",
+                true,
               ),
             )
           } else {
@@ -1091,6 +1124,7 @@ fn Emitter::call_args(
   self : Emitter,
   symbol : String,
   names : Array[String],
+  runtime : String,
 ) -> Array[String] {
   let wires = match self.plan {
     Some(p) =>
@@ -1105,8 +1139,7 @@ fn Emitter::call_args(
   for name in names {
     let wire = if i < wires.length() { Some(wires[i]) } else { None }
     match wire {
-      Some(WCall(_, _)) =>
-        out.push("_runtime.default().callback_id(" + name + ")")
+      Some(WCall(_, _)) => out.push(runtime + ".callback_id(" + name + ")")
       _ => out.push(name)
     }
     i = i + 1
@@ -1295,7 +1328,9 @@ fn Emitter::render_enum(
   if ctors.length() > 0 {
     taken.set("tag", true)
   }
-  self.attach_methods(name, raw_name, members, taken)
+  if !is_error || self.plan is None {
+    self.attach_methods(name, raw_name, members, taken)
+  }
   let header = self.class_header(name, generics, [], is_error, true)
   Some(
     header + "\n" + body_of("MoonBit " + kind + " `" + raw_name + "`.", members),

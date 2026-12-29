@@ -206,7 +206,7 @@ def compare_batch(
     docs = run_batch(
         "moonbitlang/core/json::parse",
         [(DOC, None, None, None)] * 8,
-        wrap=lambda handle: rt_mod.wrap(mjson.Json, handle),
+        wrap=lambda handle: rt_mod.wrap(mjson.Json, handle, hook_rt),
     )
     for doc in docs:
         doc.close()
@@ -221,7 +221,7 @@ def compare_batch(
                 ("{oops", None, None, None),
                 (DOC, None, None, None),
             ],
-            wrap=lambda handle: rt_mod.wrap(mjson.Json, handle),
+            wrap=lambda handle: rt_mod.wrap(mjson.Json, handle, hook_rt),
         )
     except rt_mod.MoonError:
         failure_raised = True
