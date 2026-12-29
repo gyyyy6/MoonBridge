@@ -50,6 +50,15 @@ class CliTests(unittest.TestCase):
             self.expect(1, f"FAIL {flag} demo/missing", "--gen", "out", flag, "demo/missing", self.source)
         self.assertFalse((self.work / "out").exists())
 
+    def test_generated_files(self):
+        self.expect(0, "symbols=1", "--gen", "generated files", "--guest", "demo/lib",
+                    "--bind", "demo/lib", "--guest-out", "guest files", self.source)
+        module = self.work / "generated files/moonbridge/demo__lib"
+        for ext in (".py", ".pyi"):
+            self.assertIn("def id(", module.with_suffix(ext).read_text(encoding="utf-8"))
+        guest = self.work / "guest files/guest.mbt"
+        self.assertIn("demo/lib::id", guest.read_text(encoding="utf-8"))
+
     def test_failed_write(self):
         (self.work / "out/moonbridge/py.typed").mkdir(parents=True)
         self.expect(1, "cannot write py.typed", "--gen", "out", self.source)

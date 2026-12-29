@@ -427,8 +427,21 @@ fn run_gen(
 }
 
 ///|
-fn main {
-  let args = @env.args()
+priv struct Options {
+  quiet : Bool
+  want_graph : Bool
+  gen_dir : String?
+  bind : Array[String]
+  guest : Array[String]
+  guest_out : String?
+  files : Array[String]
+}
+
+///|
+fn parse_args(
+  args : Array[String],
+  read_manifest : (String) -> String,
+) -> Result[Options, String] {
   let mut quiet = false
   let mut want_graph = false
   let mut gen_dir : String? = None
@@ -439,48 +452,46 @@ fn main {
   let mut i = 2 // argv[0] is the node binary, argv[1] is this script
   while i < args.length() {
     let arg = args[i]
+    let has_value = i + 1 < args.length() &&
+      !args[i + 1].has_prefix("--") &&
+      args[i + 1].trim().length() > 0
     if arg == "--quiet" {
       quiet = true
     } else if arg == "--graph" {
       // Also build the type graph, which is where a parse that "succeeded"
       // but produced nonsense would show up.
       want_graph = true
-    } else if arg == "--gen" && i + 1 < args.length() {
+    } else if arg == "--gen" && has_value {
       // Generate Python stubs instead of reporting parse statistics.
       i = i + 1
       gen_dir = Some(args[i])
-    } else if arg == "--bind" && i + 1 < args.length() {
-      // Emit a callable `.py` next to the `.pyi` for this package. Repeatable.
+    } else if (arg == "--bind" || arg == "--guest") && has_value {
+      let targets = if arg == "--bind" { bind } else { guest }
+      let mut nonempty = false
       i = i + 1
       for target in args[i].split(",") {
         let name = target.trim().to_owned()
         if name.length() > 0 {
-          bind.push(name)
+          nonempty = true
+          if !targets.contains(name) {
+            targets.push(name)
+          }
         }
       }
-    } else if arg == "--guest" && i + 1 < args.length() {
-      // Packages the generated guest compiles in. Repeatable and comma
-      // separated, like `--bind`.
-      i = i + 1
-      for target in args[i].split(",") {
-        let name = target.trim().to_owned()
-        if name.length() > 0 {
-          guest.push(name)
-        }
+      if !nonempty {
+        return Err("missing value: " + arg)
       }
-    } else if arg == "--guest-out" && i + 1 < args.length() {
+    } else if arg == "--guest-out" && has_value {
       // Directory for the generated MoonBit guest package. It has to be inside
       // the module's source tree, because it is compiled like any other package.
       i = i + 1
       guest_out = Some(args[i])
-    } else if arg == "--list" && i + 1 < args.length() {
+    } else if arg == "--list" && has_value {
       // A manifest of paths, one per line: large corpora overflow argv.
       i = i + 1
-      let manifest = read_text_file(args[i])
+      let manifest = read_manifest(args[i])
       if manifest.trim().length() == 0 {
-        println("FAIL unreadable or empty manifest: " + args[i])
-        set_exit_code(2)
-        return
+        return Err("unreadable or empty manifest: " + args[i])
       }
       for line in manifest.split("\n") {
         let path = line.trim().to_owned()
@@ -489,18 +500,28 @@ fn main {
         }
       }
     } else if arg.has_prefix("--") {
-      println("FAIL unknown option or missing value: " + arg)
-      set_exit_code(2)
-      return
+      return Err("unknown option or missing value: " + arg)
     } else {
       files.push(arg)
     }
     i = i + 1
   }
   if option_error(gen_dir, bind, guest, guest_out) is Some(message) {
-    println("FAIL " + message)
-    set_exit_code(2)
-    return
+    return Err(message)
+  }
+  Ok({ quiet, want_graph, gen_dir, bind, guest, guest_out, files, })
+}
+
+///|
+fn main {
+  let { quiet, want_graph, gen_dir, bind, guest, guest_out, files, } = match
+    parse_args(@env.args(), read_text_file) {
+    Ok(options) => options
+    Err(message) => {
+      println("FAIL " + message)
+      set_exit_code(2)
+      return
+    }
   }
   if files.length() == 0 {
     println(

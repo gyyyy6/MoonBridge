@@ -51,13 +51,17 @@ jobs:
         run: moon check --target wasm --deny-warn
 
       - name: Test (wasm)
-        run: moon test --target wasm --deny-warn
+        run: |
+          moon test --target wasm --deny-warn --enable-coverage
+          moon coverage report -f summary
 
       - name: Check (js)
         run: moon check --target js --deny-warn
 
       - name: Test (js)
-        run: moon test --target js --deny-warn
+        run: |
+          moon test --target js --deny-warn --enable-coverage
+          moon coverage report -f summary
 
   license:
     name: REUSE compliance
@@ -92,6 +96,32 @@ jobs:
         run: |
           python -m pip install ./dist/*.whl
           python -I scripts/wheel_smoke.py
+          python -I examples/check_runtime.py
+
+  wheel-platforms:
+    name: Installed wheel (${{ matrix.os }}, Python ${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            python: "3.9"
+          - os: macos-latest
+            python: "3.13"
+          - os: windows-latest
+            python: "3.13"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install and check the public API
+        shell: bash
+        run: |
+          python -m pip install ./dist/*.whl
+          python -I scripts/wheel_smoke.py
+          python -I examples/check_runtime.py
 
   corpus:
     name: Corpus (real .mbti files parse)
@@ -189,10 +219,16 @@ jobs:
           bash scripts/e2e.sh
           git diff --exit-code -- src/guest_gen
 
+      - name: Check runtime ownership and consumer types on the rebuilt wheel
+        run: |
+          python -m pip install --no-deps ./dist/rebuilt/*.whl
+          python -I examples/check_runtime.py
+          python -m mypy --strict examples/check_runtime.py
+
       - name: Build and test a standalone library without the demo bindings
         run: |
           bash scripts/library.sh examples/mylib.mbt
-          python -m pip install ./dist/custom/*.whl
+          python -m pip install --force-reinstall --no-deps ./dist/custom/*.whl
           python -I examples/check_mylib.py
           python -m mypy --strict examples/check_mylib.py
 
